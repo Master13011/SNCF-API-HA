@@ -151,9 +151,14 @@ def attach_disruptions(journeys: list, disruptions: list) -> None:
 
 
 def disruption_summary(journey: dict) -> dict:
-    """Return the cause, effect and message of a journey's main disruption."""
-    summary = {"disruption_cause": None, "disruption_effect": None,
-               "disruption_message": None}
+    """Return the cause, effect and message of a journey's main disruption.
+
+    Cause and message fall back to Gares & Connexions, because the SNCF API
+    often leaves them empty since its NeTEx/SIRI switch.
+    """
+    summary = {"disruption_cause": journey.get("gc_cause"),
+               "disruption_effect": None,
+               "disruption_message": journey.get("gc_message")}
     disruptions = journey.get("disruptions") or []
     if not disruptions:
         return summary
@@ -169,10 +174,41 @@ def disruption_summary(journey: dict) -> dict:
                 break
     severity = main.get("severity") or {}
     messages = main.get("messages") or []
-    summary["disruption_cause"] = cause
+    message = messages[0].get("text") if messages else None
+    summary["disruption_cause"] = cause or summary["disruption_cause"]
     summary["disruption_effect"] = severity.get("effect")
-    summary["disruption_message"] = messages[0].get("text") if messages else None
+    summary["disruption_message"] = message or summary["disruption_message"]
     return summary
+
+
+def gc_disruption_info(*sources: Any) -> tuple[str | None, str | None]:
+    """Return the (cause, message) published by Gares & Connexions.
+
+    The first source with a French disruption message wins. The cause is the
+    text after "Cause :"; it stays None when the message has no such label.
+    """
+    for source in sources:
+        if not isinstance(source, dict):
+            continue
+        infos = source.get("shortTermInformations")
+        texts: list[str] = []
+        for info in infos if isinstance(infos, list) else []:
+            if (
+                not isinstance(info, dict)
+                or info.get("category") != "PERTURBATION"
+                or info.get("contentLanguage") not in (None, "fr")
+                or not isinstance(info.get("value"), str)
+            ):
+                continue
+            # split() also collapses the non-breaking spaces used by the feed.
+            text = " ".join(info["value"].split())
+            if text and text not in texts:
+                texts.append(text)
+        if not texts:
+            continue
+        causes = (text.partition("Cause :")[2].strip(" .") for text in texts)
+        return next(filter(None, causes), None), " ".join(texts)
+    return None, None
 
 
 # ---------------------------------------------------------------------------

@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_util
 from .helpers import (
     disruption_summary,
     format_time,
+    gc_disruption_info,
     get_duration,
     get_stop_uic,
     get_train_num,
@@ -495,6 +496,8 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     "train_length",
                     "gc_delay_minutes",
                     "gc_status",
+                    "gc_cause",
+                    "gc_message",
                 ):
                     if journey.get(field) not in (None, "", "N/A"):
                         fields[field] = journey[field]
@@ -609,6 +612,14 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 if isinstance(platform, dict) and platform.get("track"):
                     journey["platform_track"] = str(platform["track"])
                 self._record_gc_live_status(journey, item, stop, match_source)
+                if detail and cached is not None:
+                    # A fresh answer replaces the cached cause, even when empty.
+                    cached["fields"].pop("gc_cause", None)
+                    cached["fields"].pop("gc_message", None)
+                cause, message = gc_disruption_info(detail, stop, item)
+                if message:
+                    journey["gc_cause"] = cause
+                    journey["gc_message"] = message
 
                 if detail:
                     # L'arrêt d'arrivée est la destination de la section train,
