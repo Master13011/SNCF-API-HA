@@ -153,6 +153,16 @@ class SncfTrainCard extends HTMLElement {
       showType?`<span class="train-detail train-type">${this._escape(trainType)}</span>`:''
     ].filter(Boolean).join('');
     const countdown=this.config.show_countdown&&now<dep?`<span class="countdown" data-departure="${dep}">${this._countdown(dep,now)}</span>`:'';
+    const disruptionCause=String(a.disruption_cause||'').trim();
+    const disruptionMessage=String(a.disruption_message||'').trim();
+    const disruptionInfo=disruptionCause
+      ?`<div class="disruption-reason"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${this._escape(disruptionCause)}</span></div>`
+      :disruptionMessage
+        ?`<div class="disruption-reason"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span>${this._escape(disruptionMessage)}</span></div>`
+        :'';
+    const disruptionDetails=disruptionMessage&&disruptionCause&&disruptionMessage.toLocaleLowerCase()!==disruptionCause.toLocaleLowerCase()
+      ?`<details class="disruption-details"><summary>Informations complémentaires</summary><p>${this._escape(disruptionMessage)}</p></details>`
+      :'';
     return `<article class="train-row ${state}">
       <div class="journey">
         <div class="station depart"><span class="station-caption">Départ</span>
@@ -174,6 +184,8 @@ class SncfTrainCard extends HTMLElement {
         </div>
         ${this.config.show_status?`<span class="status"><span class="dot"></span>${label}</span>`:''}
       </div>
+      ${disruptionInfo}
+      ${disruptionDetails}
     </article>`;
   }
   _countdown(dep,now=Date.now()){
@@ -249,6 +261,7 @@ class SncfTrainCard extends HTMLElement {
         t.entity_id,t.attributes.departure_time,t.attributes.arrival_time,
         t.attributes.base_departure_time,t.attributes.base_arrival_time,
         t.attributes.delay_minutes,t.attributes.has_delay,
+        t.attributes.disruption_cause,t.attributes.disruption_message,
         t.attributes.platform,t.attributes.arrival_platform,t.attributes.train_units,t.attributes.train_type,t.attributes.train_family
       ])]));
       // Avoid replacing the DOM on every Home Assistant state update.
@@ -314,6 +327,11 @@ nav{display:flex;align-items:center;gap:7px;margin:2px 12px 0;padding:8px 5px;bo
 .countdown{color:var(--accent);font-weight:700;white-space:nowrap}
 .countdown[hidden]{display:none}
 .status{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border-radius:9px;background:color-mix(in srgb,var(--success-color,#43a047) 12%,transparent);color:var(--success-color,#43a047);font-size:.72rem;font-weight:750;white-space:nowrap}
+.disruption-reason{display:flex;align-items:flex-start;gap:7px;margin-top:9px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--sncf-warning-color,var(--warning-color,#f59e0b)) 10%,transparent);color:var(--primary-text-color);font-size:.76rem;line-height:1.4;overflow-wrap:anywhere}
+.disruption-reason ha-icon{--mdc-icon-size:16px;flex-shrink:0;color:var(--sncf-warning-color,var(--warning-color,#f59e0b))}
+.disruption-details{margin:5px 0 0 27px;color:var(--secondary-text-color);font-size:.72rem;line-height:1.4}
+.disruption-details summary{cursor:pointer;display:inline-block}
+.disruption-details p{margin:5px 0 0;white-space:pre-line;overflow-wrap:anywhere}
 .dot{height:7px;width:7px;border-radius:50%;background:currentColor}
 .late.moderate .actual,.late.moderate .status{color:var(--sncf-warning-color,var(--warning-color,#f59e0b))}
 .late.severe .actual,.late.severe .status{color:var(--error-color,#e53935)}
