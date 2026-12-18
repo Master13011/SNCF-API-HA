@@ -63,6 +63,7 @@ pytest -q
 | Détail de circulation | Voies de départ et d'arrivée, composition, nombre d'unités et de voitures (source « catalogue »), famille et type de matériel, longueur ; requête bien formée (chemin, `isDeparture=true`, en-tête `x-environment: PROD`). |
 | Robustesse | Une seule requête par circulation ; repli sur l'horaire si le détail est indisponible (404), vide ou en erreur réseau ; train à une autre heure non associé ; second candidat utilisé si le premier ne correspond pas ; numéro inconnu, erreur HTTP, format inattendu et éléments mal formés ignorés. |
 | Gare d'embarquement | Enrichissement par gare (identifiants `stop_area` et `stop_point`) ; code UIC préfixé de zéros résolu ; origine administrative sans UIC ou trajet sans section de transport non enrichis ; l'échec de l'enrichissement ne casse pas la mise à jour ; aucun enrichissement sans trajet. |
+| Cause G&C | Cause conservée si le flux est indisponible ; effacée dès qu'elle n'est plus publiée. |
 | `_async_setup` | Le client API est construit avec la clé de l'entrée. |
 
 ### `test_helpers.py` et `test_helpers_parsing.py` — fonctions utilitaires

@@ -534,3 +534,43 @@ def test_apply_gc_delay_keeps_navitia_realtime():
     }
     SncfUpdateCoordinator._apply_gc_delay(journey)
     assert journey["departure_date_time"] == "20261126T102200"
+
+
+# --- cause G&C ---------------------------------------------------------------
+
+
+def _course_with_cause() -> dict:
+    return {**_course_detail(), "shortTermInformations": [{
+        "value": "Votre train est retardé.  Cause : panne de signalisation.",
+        "category": "PERTURBATION",
+        "contentLanguage": "fr",
+    }]}
+
+
+async def test_gc_cause_is_kept_when_the_feed_is_unavailable(coordinator, aioclient_mock):
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
+    aioclient_mock.get(COURSE_URL, json=[_course_with_cause()])
+    journey = _journey()
+    await coordinator._enrich_journeys([journey], STATION)
+    assert journey["gc_cause"] == "panne de signalisation"
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(TIMETABLE_URL, status=500)
+    aioclient_mock.get(COURSE_URL, status=500)
+    refreshed = _journey()
+    await coordinator._enrich_journeys([refreshed], STATION)
+    assert refreshed["gc_cause"] == "panne de signalisation"
+
+
+async def test_gc_cause_is_dropped_when_no_longer_published(coordinator, aioclient_mock):
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
+    aioclient_mock.get(COURSE_URL, json=[_course_with_cause()])
+    await coordinator._enrich_journeys([_journey()], STATION)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
+    aioclient_mock.get(COURSE_URL, json=[_course_detail()])
+    refreshed = _journey()
+    await coordinator._enrich_journeys([refreshed], STATION)
+    assert "gc_cause" not in refreshed
+    assert "gc_message" not in refreshed

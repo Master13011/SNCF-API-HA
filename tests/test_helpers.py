@@ -3,6 +3,7 @@
 from custom_components.sncf_trains.helpers import (
     attach_disruptions,
     disruption_summary,
+    gc_disruption_info,
 )
 from custom_components.sncf_trains.rolling_stock import analyser_composition
 
@@ -153,3 +154,65 @@ def test_parse_and_normalize_hhmm():
         parse_hhmm("25:00")
     with pytest.raises(ValueError):
         parse_hhmm("abc")
+
+
+def _gc_info(value, category="PERTURBATION", language="fr"):
+    return {"value": value, "category": category, "contentLanguage": language}
+
+
+def test_gc_disruption_info_extracts_the_labelled_cause():
+    source = {"shortTermInformations": [_gc_info(
+        "Votre train est retardé.\xa0 Cause : un défaut a été détecté\xa0à AGEN."
+    )]}
+    assert gc_disruption_info(None, source) == (
+        "un défaut a été détecté à AGEN",
+        "Votre train est retardé. Cause : un défaut a été détecté à AGEN.",
+    )
+
+
+def test_gc_disruption_info_without_label_only_gives_the_message():
+    source = {"shortTermInformations": [
+        _gc_info("Le train est supprimé."),
+        _gc_info("Le train est supprimé."),
+        _gc_info("L'équipe à bord n'est pas complète."),
+    ]}
+    assert gc_disruption_info(source) == (
+        None, "Le train est supprimé. L'équipe à bord n'est pas complète."
+    )
+
+
+def test_gc_disruption_info_ignores_unusable_entries():
+    source = {"shortTermInformations": [
+        "bad",
+        _gc_info(None),
+        _gc_info("  "),
+        _gc_info("Bar fermé", category="INFORMATION"),
+        _gc_info("Cause: late train", language="en"),
+    ]}
+    assert gc_disruption_info(source, {"shortTermInformations": None}, {}) == (None, None)
+
+
+def test_summary_falls_back_to_gares_et_connexions():
+    journey = {
+        "gc_cause": "panne",
+        "gc_message": "Cause : panne.",
+        "disruptions": [{"severity": {"effect": "SIGNIFICANT_DELAYS"},
+                         "cause": "", "messages": []}],
+    }
+    assert disruption_summary(journey) == {
+        "disruption_cause": "panne",
+        "disruption_effect": "SIGNIFICANT_DELAYS",
+        "disruption_message": "Cause : panne.",
+    }
+    assert disruption_summary({"gc_cause": "panne"})["disruption_cause"] == "panne"
+
+
+def test_summary_prefers_the_sncf_api():
+    journey = {
+        "gc_cause": "panne",
+        "gc_message": "Cause : panne.",
+        "disruptions": [{"cause": "Régulation", "messages": [{"text": "Retard"}]}],
+    }
+    summary = disruption_summary(journey)
+    assert summary["disruption_cause"] == "Régulation"
+    assert summary["disruption_message"] == "Retard"
