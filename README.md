@@ -1,129 +1,252 @@
 # 🚄 Intégration SNCF Trains pour Home Assistant
 
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Master13011&repository=SNCF-API-HA&category=integration)
+[![GitHub release](https://img.shields.io/github/v/release/Master13011/SNCF-API-HA)](https://github.com/Master13011/SNCF-API-HA/releases)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.8.2%2B-blue?logo=home-assistant)
 ![Custom Component](https://img.shields.io/badge/Custom%20Component-oui-orange)
 ![Licence](https://img.shields.io/badge/Licence-AGPL--3.0-green)
 
-Suivez les horaires des trains SNCF entre deux gares dans Home Assistant, grâce à l’API officielle [SNCF](https://www.digital.sncf.com/startup/api).
-Départ / arrivée, retards, durée, mode (TER…), tout est intégré dans une interface configurable et traduite.
-Les numéros de voie sont récupérés, quand c'est possible, auprès de Gares & Connexions.
+Intégration Home Assistant qui suit les trains SNCF **entre deux gares**, grâce à l'[API officielle SNCF](https://www.digital.sncf.com/startup/api). Elle expose les prochains départs sous forme de `sensor` et de `calendar`, et fournit une **carte Lovelace** prête à l'emploi.
+
+## ✨ En un coup d'œil
+
+- 🚆 **Plusieurs trajets** : ajoutez autant de trajets que vous voulez (domicile → travail, retour, week-end…), chacun avec son propre appareil et ses propres capteurs.
+- ⏱️ **Retards en temps réel** : heure prévue, heure réelle, retard en minutes et indicateur `has_delay`, avec la cause et le message de la perturbation quand ils sont connus.
+- 🛤️ **Numéros de voie** de départ et d'arrivée, récupérés auprès de Gares & Connexions quand c'est possible.
+- 🚃 **Composition du train** : nombre de rames, type de matériel, famille, longueur, nombre de voitures, quand l'information existe.
+- 📅 **Calendrier natif** avec les prochains départs, retard indiqué dans le titre des événements.
+- 🎨 **Carte Lovelace `sncf-train-card`** : compte à rebours, barre de progression, statut, voies, matériel, cause des perturbations, et navigation par flèches entre vos trajets.
+- 🕰️ **Intervalle adaptatif** : mises à jour fréquentes pendant votre plage horaire, espacées le reste du temps pour économiser le quota de l'API.
+- 🩺 **Diagnostics** intégrés (clé API masquée) et ré-authentification guidée si la clé n'est plus valide.
+- ⚙️ **Zéro YAML** : tout se règle depuis l'interface Home Assistant.
 
 > ⚠️ **Limites connues**
 > - Seuls les trajets **sans correspondance** sont conservés.
 > - Les trains supprimés ne sont pas pris en compte.
 > - Les numéros de voie reposent sur un point d'accès non officiel de Gares & Connexions : ils sont fournis « au mieux » et peuvent être absents (`N/A`).
 
----
+## Sommaire
 
-## 📦 Installation
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Clé API SNCF](#clé-api-sncf)
+- [Options et réglages](#options-et-réglages)
+- [Entités créées](#entités-créées)
+- [Carte Lovelace](#carte-lovelace)
+- [Automatisations](#automatisations)
+- [Aperçus](#aperçus)
+- [Mise à jour](#mise-à-jour)
+- [Désinstaller](#désinstaller)
+- [Bugs](#bugs)
+- [Développement](#développement)
 
-### 1. Via HACS (recommandé)
+## Installation
 
-> Nécessite HACS installé dans Home Assistant
+> Nécessite Home Assistant **2025.8.2** ou plus récent.
 
-1. Aller dans **HACS**
-2. Chercher **SNCF Trains**
-3. Installer puis redémarrer Home Assistant
+L'intégration est disponible dans HACS (Home Assistant Community Store).
 
-### 2. Manuel (sans HACS)
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Master13011&repository=SNCF-API-HA&category=integration)
 
-1. Télécharger le contenu du dépôt
-2. Copier le dossier `sncf_trains` dans `config/custom_components/`
-3. Redémarrer Home Assistant
+<details>
+    <summary>Cliquez ici pour afficher les instructions détaillées</summary>
+    <ol>
+        <li>Installation</li>
+        <ul>
+            <li>
+                <u>Via HACS</u><br />
+                <ol>
+                    <li>Cliquer sur le badge ci-dessus (ouvre directement la fiche du dépôt dans HACS), ou ouvrir HACS manuellement et aller dans les Intégrations.</li>
+                    <li>Chercher "SNCF Trains" si vous n'êtes pas passé par le badge.</li>
+                    <li>Cliquer sur le résultat puis sur "Télécharger".</li>
+                </ol>
+            </li>
+            <li>
+                <u>Manuellement</u><br />
+                Télécharger la <a href="https://github.com/Master13011/SNCF-API-HA/releases">dernière release</a> au format ZIP et copier le dossier <code>sncf_trains</code> dans le répertoire <code>custom_components</code> de votre installation HA.
+            </li>
+        </ul>
+        <li>Redémarrer HA pour qu'il charge l'intégration.</li>
+        <li>Aller dans 'Paramètres > Appareils et services' et cliquer sur le bouton bleu '+ Ajouter une intégration'. Chercher 'SNCF Trains' et le sélectionner.</li>
+    </ol>
+</details>
 
----
+## Configuration
 
-## ⚙️ Configuration
+L'intégration ne peut être ajoutée qu'**une seule fois** (une clé API). Vous y ajoutez ensuite autant de **trajets** que vous le souhaitez.
 
-1. Aller dans **Paramètres → Appareils & services → Ajouter une intégration**
-2. Rechercher **SNCF Trains**
-3. Suivre les étapes :
-   - Clé API SNCF
-4. Ajouter un trajet :
-   - Ville et gare de départ
-   - Ville et gare d'arrivée
-   - Plage horaire à surveiller
+**1. Ajouter l'intégration**
 
-Plusieurs trajets peuvent être configurés séparément.
+1. Aller dans **Paramètres > Appareils et services**.
+2. Cliquer sur **+ Ajouter une intégration** et rechercher **SNCF Trains**.
+3. Saisir votre [clé API SNCF](#clé-api-sncf).
 
----
+**2. Ajouter un trajet**
 
-## 🧩 Options dynamiques
+Sur la fiche de l'intégration, cliquer sur **Ajouter un trajet** et suivre les étapes :
 
-### Intégration principale (Configurer)
+1. Ville de départ, puis gare de départ.
+2. Ville d'arrivée, puis gare d'arrivée.
+3. Plage horaire à surveiller (par défaut `07:00` → `10:00`) et nombre de trains à afficher (5 par défaut).
 
-- ⏱ Intervalle de mise à jour **pendant** la plage horaire
-- 🕰 Intervalle **hors** plage horaire
+Chaque trajet crée un appareil nommé **SNCF Départ → Arrivée**.
 
-### Par trajet (Reconfigurer un trajet)
+> 💡 Besoin de changer l'horaire ou le nombre de trains d'un trajet ? Sur la fiche du trajet, '...' > **Reconfigurer**.
 
-- 🚆 Nombre de trains affichés
-- 🕗 Heures de début et fin de surveillance
+## Clé API SNCF -> site HS
 
-✅ Aucun redémarrage requis. Les modifications sont appliquées dynamiquement.
+La clé est gratuite, avec une limite de **5 000 requêtes par jour**.
 
----
+1. Créer un compte, ou se connecter, sur le [portail SNCF](https://www.digital.sncf.com/startup/api).
+2. Générer une clé API.
+3. La saisir lors de la configuration.
 
-## 🔐 Clé API SNCF
+> Pour changer de clé : fiche de l'intégration > '...' > **Reconfigurer**. Si la clé n'est plus valide, Home Assistant vous propose automatiquement de la ressaisir.
 
-Obtenez votre clé ici : https://numerique.sncf.com/startup/api/ -> Site HS
+## Options et réglages
 
-1. Créez un compte ou connectez-vous
-2. Générez une clé API gratuite
-3. Utilisez-la lors de la configuration (limite de 5 000 requêtes par jour)
+| Réglage | Où | Description | Défaut |
+| --- | --- | --- | --- |
+| `update_interval` | Intégration > **Configurer** | Intervalle de mise à jour **pendant** la plage horaire | 2 min |
+| `outside_interval` | Intégration > **Configurer** | Intervalle **hors** plage horaire | 60 min |
+| `train_count` | Trajet > **Reconfigurer** | Nombre de trains affichés | 5 |
+| `time_start` / `time_end` | Trajet > **Reconfigurer** | Plage horaire de surveillance (ex. `06:00` → `09:00`) | `07:00` → `10:00` |
 
-> Pour changer de clé, cliquer sur **Reconfigurer** dans l'intégration.
+> 🕑 Le rythme rapide démarre automatiquement **1 h avant** le début de la plage horaire.
+> ✅ Aucun redémarrage n'est nécessaire : les modifications sont appliquées dynamiquement.
 
----
+## Entités créées
 
-## ⚙️ Variables de l'intégration
+Les identifiants exacts dépendent de vos gares : vérifiez-les dans **Outils de développement > États**.
 
-| Nom | Description |
-|-----|-------------|
-| `update_interval` | Intervalle de mise à jour **pendant** la plage horaire (défaut : 2 min) |
-| `outside_interval` | Intervalle **hors** plage horaire (défaut : 60 min) |
-| `train_count` | Nombre de trains à afficher |
-| `time_start` / `time_end` | Plage horaire de surveillance (ex. : `06:00` → `09:00`) |
+### 📊 Capteurs (`sensor`)
 
-> 🕑 L'intervalle actif s'active automatiquement **1h avant** le début de plage.
+| Entité | État | Description |
+| --- | --- | --- |
+| **Trajets** | nombre de trajets | Capteur global de l'intégration. Attributs : `update_interval` et `outside_interval`. |
+| **Train 1, Train 2…** | heure de départ prévue (`timestamp`) | Un capteur par train et par trajet (autant que le nombre de trains choisi). |
+| **Tous les trains (ligne)** | nombre de trains | Un capteur résumé par trajet : toutes les heures et tous les retards sur une seule ligne. |
 
----
+> ⚠️ Un capteur « Train N » correspond à une **position dans la liste** des prochains trains : après une mise à jour, il peut représenter une autre circulation. Utilisez `train_num` pour identifier un train précis.
 
-## 📊 Capteurs créés
+### 📅 Calendrier
 
-- `sensor.sncf_<gare_dep>_<gare_arr>` — capteur principal du trajet
-- `sensor.sncf_train_X_<gare_dep>_<gare_arr>` — capteur par train
-- `calendar.trains` — calendrier des prochains départs
-- `sensor.sncf_tous_les_trains_ligne_X`
+| Entité | Description |
+| --- | --- |
+| `calendar.trains` | Les prochains départs de tous vos trajets. Un événement par train, titré « Départ → Arrivée », avec « - RETARD (5min) » en cas de retard (le nombre de minutes est collé à « min »). |
 
-### Attributs du capteur principal
+### 🧩 Attributs d'un capteur « Train N »
 
-- Nombre de trajets
-- Informations les inervalles
+| Attribut | Description |
+| --- | --- |
+| `departure_time` / `arrival_time` | Heures réelles (retard inclus), au format `JJ/MM/AAAA - HH:MM`. |
+| `base_departure_time` / `base_arrival_time` | Heures théoriques, même format. |
+| `delay_minutes` | Retard à l'arrivée, en minutes. |
+| `has_delay` | `true` si le retard est positif. |
+| `duration_minutes` | Durée totale du trajet. |
+| `train_num` | Numéro du train. |
+| `direction` | Direction du train. |
+| `physical_mode` / `commercial_mode` | Mode de transport (par exemple TER). |
+| `platform` / `arrival_platform` | Voie de départ et d'arrivée (`N/A` si inconnue). |
+| `train_units` | Nombre de rames. |
+| `train_composition` | Composition brute. |
+| `train_family` / `train_type` | Famille et type de matériel (pour un train tracté : `Matériel tracté`, `Locomotive BB 22200`…). |
+| `train_length` | Longueur. |
+| `train_cars` / `train_cars_source` | Nombre de voitures et source de l'information. |
+| `journey_status` | Statut du trajet. |
+| `disruption_cause` / `disruption_effect` / `disruption_message` | Cause, effet et message de la perturbation, quand ils sont connus. |
+| `departure_stop_id` / `arrival_stop_id` | Identifiants des arrêts. |
+| `departure_uic` / `arrival_uic` | Codes UIC des gares. |
 
-### Capteurs secondaires (enfants) pour chaque train
+Le capteur **Tous les trains (ligne)** porte `departure_time`, `base_departure_time` et `delay_minutes` (listes séparées par `;`), ainsi que `has_delay` (`true` dès qu'un train est en retard).
 
-- Heure de départ (`device_class: timestamp`)
-- Heure d’arrivée
-- Retard estimé
-- Durée totale (`duration_minutes`)
-- Mode, direction, numéro
-- Voie de départ (`platform`) et d'arrivée (`arrival_platform`) lorsqu'elles sont disponibles
-- Nombre de rames (`train_units`), composition brute (`train_composition`), famille (`train_family`) et type de matériel (`train_type`) lorsqu'ils sont connus
-- Longueur (`train_length`), nombre de voitures (`train_cars`) et source du nombre de voitures (`train_cars_source`), selon les données disponibles
-- Pour un train tracté identifié, `train_family` vaut `Matériel tracté` ; `train_type` peut valoir `Locomotive BB 22200` sans que le nombre de rames ou de voitures soit connu.
+## Carte Lovelace
 
----
+La carte `sncf-train-card` est fournie avec l'intégration (`/sncf_trains/sncf-train-card.js`).
 
-## 🔔 Exemples d'automatisations Home Assistant
+> Si elle n'apparaît pas dans le sélecteur de cartes, vérifier que la ressource est déclarée comme **Module JavaScript**. Après une mise à jour, actualiser le cache du navigateur (au besoin avec un paramètre `?v=...` dans l'URL de la ressource).
 
-Les exemples suivants utilisent les **attributs d'un capteur individuel de train** (et non le capteur récapitulatif de la ligne). Remplacez `sensor.sncf_train_1_exemple` par l'identifiant réel visible dans **Outils de développement → États**, ainsi que `notify.mobile_app_mon_telephone` par votre service de notification.
+### Ajouter la carte
 
-> Les capteurs individuels correspondent à des positions dans la liste des prochains trains : un même capteur peut représenter une autre circulation après une mise à jour. Les exemples ci-dessous incluent donc le numéro du train dans le message. Ils notifient un **changement d'attribut**, pas systématiquement chaque actualisation. Si l'attribut est inconnu, aucune notification n'est envoyée.
+Dans un tableau de bord : **+ Ajouter une carte** > **SNCF Train Card**, puis configurer via l'éditeur visuel, ou en YAML :
 
-### ⏱️ Notifier un retard annoncé ou modifié
+```yaml
+type: custom:sncf-train-card
+device_id: VOTRE_DEVICE_ID
+```
 
-Cette automatisation notifie lorsqu'un retard positif est renseigné ou change sur le capteur surveillé.
+**Plusieurs trajets sur une seule carte** : la carte affiche un trajet à la fois, et des **flèches** permettent de passer de l'un à l'autre (un point par trajet sous la barre de navigation). Les trains de chaque trajet sont triés par heure de départ :
+
+```yaml
+type: custom:sncf-train-card
+device_id:
+  - DEVICE_ID_1
+  - DEVICE_ID_2
+title: "Tous mes trajets"
+train_lines: 10
+```
+
+<details>
+<summary>🔍 Trouver le <code>device_id</code></summary>
+
+1. Aller dans **Paramètres > Appareils et services > SNCF Trains**.
+2. Cliquer sur le trajet souhaité.
+3. L'identifiant est dans l'URL : `.../config/devices/device/XXXX`.
+
+![Exemple d'identifiant](./assets/device_id_url.png)
+
+</details>
+
+### Ce que montre la carte
+
+- Pour chaque train : heures de départ et d'arrivée (l'heure théorique est barrée si le train est en retard), voies, nombre de rames, type de matériel, durée et compte à rebours (« Dans 12 min », « Dans 1 h 05 », « Dans 2 j »).
+- Une barre de progression avec l'icône du train, visible uniquement pendant que le train circule.
+- Un statut : `À l'heure`, `+N min`, `En circulation` ou `Arrivé`. Un retard de plus de 15 minutes passe en rouge, un retard plus court en orange.
+- La cause de la perturbation (ou son message), avec un bloc « Informations complémentaires » dépliable quand le message apporte plus de détails.
+- Un bouton **Voir plus** pour afficher les trains au-delà de `visible_trains`.
+- Un rappel que les trains supprimés ne sont pas pris en compte.
+
+### Paramètres de la carte
+
+| Paramètre | Type | Défaut | Description |
+| --- | --- | --- | --- |
+| `device_id` | `string` ou `list` | requis | Appareil(s) SNCF à afficher |
+| `title` | `string` | `Trains SNCF` | Titre de la carte |
+| `visible_trains` | `number` | `3` | Trains affichés avant « Voir plus » (1 à 10 dans l'éditeur) |
+| `train_lines` | `number` | `10` | Nombre maximum de trains par trajet (1 à 10 dans l'éditeur, jusqu'à 30 en YAML) |
+| `direction_titles` | `string` | (vide) | Titres des trajets, séparés par `\|` (sinon la direction du premier train, ou « Trajet N ») |
+| `update_interval` | `number` | `30` | Rafraîchissement de l'affichage, en secondes (de 5 à 3600 dans l'éditeur). Les anciennes valeurs en millisecondes (5000 et plus) sont converties automatiquement |
+| `show_countdown` | `boolean` | `true` | Compte à rebours avant le départ |
+| `show_track` | `boolean` | `true` | Barre de progression du train (sinon, une simple flèche entre les deux heures) |
+| `show_platform` | `boolean` | `true` | Voie de départ |
+| `show_arrival_platform` | `boolean` | `true` | Voie d'arrivée |
+| `show_train_units` | `boolean` | `true` | Nombre de rames, quand il est connu |
+| `show_train_type` | `boolean` | `true` | Type de matériel, par exemple `Train tracté · BB 22200` |
+| `show_duration` | `boolean` | `true` | Durée du trajet |
+| `show_status` | `boolean` | `true` | Statut (à l'heure, retard, en circulation, arrivé) |
+| `train_emoji` | `string` | `mdi:train` | Icône `mdi:` ou emoji affiché sur la barre |
+
+<details>
+<summary>ℹ️ Prérequis et limites de la carte</summary>
+
+- Elle lit le registre des entités : elle ne fonctionne que pour les utilisateurs **administrateurs**.
+- Elle ne retient que les capteurs de l'appareil dont l'`entity_id` contient `train` et qui ont les attributs `departure_time` et `arrival_time` : ne renommez pas les capteurs « Train N » en supprimant ce mot.
+- Les trains arrivés depuis plus de 30 minutes sont masqués.
+- Le libellé « TER » est affiché pour tous les trains.
+- Les options `animation_duration` et `train_emoji_axial_symmetry` apparaissent dans l'éditeur visuel, mais n'ont pas d'effet dans la version actuelle de la carte.
+
+</details>
+
+<img width="375" height="580" alt="Exemple de carte" src="https://github.com/user-attachments/assets/2ee6865d-4f6d-48a1-ae2c-fb44022c72b4" />
+
+## Automatisations
+
+Quelques exemples d'automatisations possibles. Remplacez `sensor.sncf_train_1_exemple` par l'identifiant réel de votre capteur et `notify.mobile_app_mon_telephone` par votre service de notification.
+
+> Ces exemples notifient un **changement d'attribut**, pas chaque actualisation. Le numéro du train est inclus dans le message, car un même capteur peut représenter une autre circulation après une mise à jour.
+
+<details>
+<summary>⏱️ Exemple : notifier un retard annoncé ou modifié</summary>
 
 ```yaml
 alias: "SNCF - Notification de retard"
@@ -148,9 +271,10 @@ actions:
 mode: single
 ```
 
-### 🚃 Notifier la taille / composition du train
+</details>
 
-Cette automatisation notifie quand le **nombre de rames** devient disponible ou change. Elle ajoute le type de matériel et la composition lorsque ces données sont connues. Le nombre de voitures est facultatif et n'est pas assimilé au nombre de rames.
+<details>
+<summary>🚃 Exemple : notifier la taille et la composition du train</summary>
 
 ```yaml
 alias: "SNCF - Notification de composition"
@@ -174,149 +298,101 @@ actions:
         {{ units }} {{ 'rame' if units == 1 else 'rames' }}.
         {% set material = state_attr('sensor.sncf_train_1_exemple', 'train_type') %}
         {% if material %}Matériel : {{ material }}.{% endif %}
-        {% set composition = state_attr('sensor.sncf_train_1_exemple', 'train_composition') %}
-        {% if composition %}
-          Composition : {{ composition | join(', ') if composition is sequence and composition is not string else composition }}.
-        {% endif %}
 mode: single
 ```
 
-**À noter :** le déclenchement dépend de l'évolution de `delay_minutes` ou `train_units`. Un changement de train sans changement de la valeur surveillée ne provoquera pas de notification. Pour un suivi dédié à un numéro de train précis, ajoutez une condition sur l'attribut `train_num`.
+</details>
 
----
+<details>
+<summary>📊 Exemple : carte Markdown listant les prochains trains</summary>
 
-## 🎨 Carte Lovelace — SNCF Train Card
+Voir le fichier [`exemple_dashboard`](./exemple_dashboard) : une carte Markdown qui affiche pour chaque train l'heure (barrée si retard), la direction, le statut et la voie.
 
-La carte `sncf-train-card` est fournie dans le dossier `www` de l'intégration. Si elle n'apparaît pas dans le sélecteur de cartes, vérifier que la ressource Lovelace est déclarée en tant que **Module JavaScript** : `/sncf_trains/sncf-train-card.js`. Après une mise à jour, actualiser le cache du navigateur (au besoin en ajoutant un paramètre `?v=...` à l'URL de la ressource).
+</details>
 
-### Ajouter la carte
+<details>
+<summary>🚨 Exemple : alerte sur tous les trains de la ligne</summary>
 
-Dans un tableau de bord, cliquer sur **+ Ajouter une carte** → chercher **SNCF Train Card**.
+Voir le fichier [`exemple_automatisation`](./exemple_automatisation) : une alerte qui se déclenche quand un capteur « Tous les trains (ligne) » change et signale `has_delay`, puis précise pour chaque train concerné l'heure prévue et l'heure réelle.
 
-La configuration peut ensuite se faire :
+</details>
 
-- via l'éditeur visuel Lovelace
-- ou via YAML
+## Aperçus
 
-Ou en YAML :
+**Capteur d'un train :**
 
-```yaml
-type: custom:sncf-train-card
-device_id: VOTRE_DEVICE_ID
-```
-
-#### ✨ Support Multi-Devices
-
-Vous pouvez afficher les trajets de **plusieurs appareils sur une seule carte**, avec un tri chronologique par date d'arrivée :
-
-```yaml
-type: custom:sncf-train-card
-device_id:
-  - DEVICE_ID_1
-  - DEVICE_ID_2
-  - DEVICE_ID_3
-title: 'Tous Mes Trajets'
-train_lines: 10
-```
-
-### 🔍 Trouver le `device_id`
-
-_S'obtient dynamiquement via la configuration visuelle._
-
-Le `device_id` correspond à l'appareil créé lors de la configuration du trajet.
-
-1. Aller dans **Paramètres → Appareils & services → SNCF Trains**
-2. Cliquer sur le trajet souhaité
-3. L'URL contient l'identifiant : `.../config/devices/device/XXXX`
-
-> ![Exemple d'identifiant](./assets/device_id_url.png)
-
-### ⚙️ Paramètres de la carte
-
-| Paramètre | Type | Défaut | Description |
-|-----------|------|--------|-------------|
-| `device_id` | `string` ou `list` | requis | Appareil(s) SNCF à afficher
-| `title` | `string` | `Trains SNCF` | Titre de la carte
-| `visible_trains` | `number` | 	`3` | Trains affichés avant le bouton « Voir plus »
-| `train_lines` | `number` | 	`10` | Nombre maximum de trains par sens
-| `direction_titles` | `string` | (vide) | Titres des sens, séparés par `|` (sinon, la direction du premier train)
-| `update_interval` | `number` | `30` | Rafraîchissement de l'affichage, en secondes (minimum 5). Les anciennes valeurs en millisecondes (≥ 5000) sont converties automatiquement
-| `show_countdown` | `boolean` | `true` | Compte à rebours avant le départ
-| `show_track` | `boolean` | `true` | Barre de progression du train
-| `show_platform` | `boolean` | `true` | Voie de départ |
-| `show_arrival_platform` | `boolean` | `true` | Voie d’arrivée |
-| `show_train_units` | `boolean` | `true` | Nombre de rames lorsqu’il est connu |
-| `show_train_type` | `boolean` | `true` | Type de matériel, par exemple `Train tracté · BB 22200` |
-| `show_duration` | `boolean` | `true` | Durée du trajet
-| `show_status` | `boolean` | `true` | Statut (à l'heure, retard, en circulation, arrivé)
-| `train_emoji` | `string` | `mdi:train` | Icône `mdi:` ou emoji affiché sur la barre
-
-### Prérequis et limites de la carte
-
-- Elle lit le registre des entités : elle ne fonctionne que pour les utilisateurs administrateurs.
-- Elle ne retient que les capteurs de l'appareil dont l'`entity_id` contient `train` : ne renommez pas les capteurs « Train N » en supprimant ce mot.
-- Les trains arrivés depuis plus de 30 minutes sont masqués.
-- Le libellé « TER » est affiché pour tous les trains.
-
-### Exemple d'affichage
-
-<img width="375" height="580" alt="image" src="https://github.com/user-attachments/assets/2ee6865d-4f6d-48a1-ae2c-fb44022c72b4" />
-
----
-
-## 📸 Aperçus
-
-**Carte capteur :**
-
-<img width="354" height="453" alt="sensor" src="https://github.com/user-attachments/assets/15a88da4-fad0-46ca-8031-9864d3f48ed3" />
+<img width="354" height="453" alt="Capteur" src="https://github.com/user-attachments/assets/15a88da4-fad0-46ca-8031-9864d3f48ed3" />
 
 **Détails du prochain train :**
 
-<img width="1027" height="579" alt="image" src="https://github.com/user-attachments/assets/cfc83131-4048-4b1e-a3eb-e114e6de3f70" />
+<img width="1027" height="579" alt="Détails" src="https://github.com/user-attachments/assets/cfc83131-4048-4b1e-a3eb-e114e6de3f70" />
 
-**Dashboard Lovelace :**
+**Tableau de bord :**
 
-<img width="315" height="360" alt="dashboard" src="https://github.com/user-attachments/assets/033fd0ce-ab61-4e54-83de-4bdb85d8aa58" />
+<img width="315" height="360" alt="Dashboard" src="https://github.com/user-attachments/assets/033fd0ce-ab61-4e54-83de-4bdb85d8aa58" />
 
----
+## Mise à jour
 
-## Exemple de requete
+<details>
+    <summary>Cliquez pour afficher les instructions de mise à jour</summary>
+    <ol>
+        <li>Mettre à jour les fichiers</li>
+        <ul>
+            <li>
+                <u>Avec HACS</u><br>
+                Dans le panneau HACS, une notification apparaît quand une nouvelle version est disponible. Suivre les instructions de HACS pour mettre à jour.
+            </li>
+            <li>
+                <u>Manuellement</u><br>
+                Télécharger la <a href="https://github.com/Master13011/SNCF-API-HA/releases">dernière release</a> au format ZIP et copier le dossier <code>sncf_trains</code> dans <code>custom_components</code> pour écraser l'ancienne version.
+            </li>
+        </ul>
+        <li>Redémarrer HA pour charger les modifications.</li>
+        <li>Actualiser le cache du navigateur pour recharger la carte Lovelace.</li>
+    </ol>
+</details>
 
-Nice ville -> Menton
+## Désinstaller
 
-```https://api.sncf.com/v1/coverage/sncf/journeys?from=stop_area:SNC:FR::LMU:6c1a3b10-cb0a-11e8-8bfa-f784c1c7c611:&to=stop_area:SNC:FR::LMU:69967660-cb0a-11e8-8bfa-f784c1c7c611:&data_freshness=realtime```
+<details>
+    <summary>Cliquez pour afficher les instructions de désinstallation</summary>
+    <ol>
+        <li>
+            <u>Supprimer SNCF Trains de HA :</u><br>
+            Aller dans 'Paramètres > Appareils et services'. Dans la section SNCF Trains, cliquer sur le bouton '...', et sélectionner 'Supprimer'.
+        </li>
+        <li>Supprimer les fichiers</li>
+        <ul>
+            <li>
+                <u>Avec HACS</u><br />
+                Dans le panneau HACS, aller sur les intégrations et chercher 'SNCF Trains'.
+                Cliquer sur le bouton '...' et sélectionner 'Supprimer'.
+            </li>
+            <li>
+                <u>Manuellement</u><br />
+                Dans le répertoire <code>custom_components</code>, supprimer le répertoire <code>sncf_trains</code>.
+            </li>
+        </ul>
+        <li>Redémarrer HA pour supprimer toutes les traces de l'intégration.</li>
+    </ol>
+</details>
 
+## Bugs
 
-## 🛠 Développement
+Avant de créer un nouveau ticket de bug :
 
-Compatible avec Home Assistant `2025.8+`.
+1. Vérifiez les warnings et erreurs sur la page [Logs](https://my.home-assistant.io/redirect/logs/).
+2. Activez et consultez les **logs de débogage** de l'intégration (Paramètres > Appareils et services > SNCF Trains > '...' > Activer le mode debug). Voir la [documentation Home Assistant](https://www.home-assistant.io/docs/configuration/troubleshooting/#debug-logs-and-diagnostics).
+3. Vérifiez les [tickets **ouverts et fermés**](https://github.com/Master13011/SNCF-API-HA/issues?q=is%3Aissue).
+4. Joignez les **diagnostics** de l'intégration : Paramètres > Appareils et services > **SNCF Trains** > '...' > Télécharger les diagnostics.
 
-Structure :
+*La clé API est masquée dans les diagnostics, mais vous pouvez supprimer tout ce que vous considérez comme sensible.*
 
-custom_components/sncf_trains/
--  __init__.py        # Mise en place, migration, enregistrement de la carte
--  api.py             # Client API SNCF (journeys, stations)
--  calendar.py        # Entité calendrier
--  config_flow.py     # Configuration, options, sous-entrées (trajets)
--  const.py           # Constantes
--  coordinator.py     # Récupération des données, intervalle adaptatif
--  diagnostics.py     # Diagnostics
--  helpers.py         # Dates, numéro de train, durée
--  sensor.py          # Capteurs
--  strings.json / translations/fr.json
--  www/sncf-train-card.js   # Carte Lovelace
--  tests/             # Tests pytest
--  rolling_stock.py    # familles de matériels
+## Développement
 
+Compatible avec Home Assistant `2025.8.2+`. Les tests s'exécutent avec **pytest** et `pytest-homeassistant-custom-component`, sans aucun accès réseau (voir [`tests/README.md`](./tests/README.md)) :
 
----
-
-## 👨‍💻 Auteur
-
-Développé par [Master13011](https://github.com/Master13011)
-Contributions bienvenues via **Pull Request** ou **Issues**
-
----
-
-## 📄 Licence
-Distribué sous licence GNU AGPL v3 
+```bash
+pip install -r requirements.txt
+pytest -q
+```
