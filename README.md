@@ -321,7 +321,7 @@ Voir le fichier [`exemple_automatisation`](./exemple_automatisation) : une alert
 
 **Capteur d'un train :**
 
-<img width="354" height="453" alt="Capteur" src="https://github.com/user-attachments/assets/15a88da4-fad0-46ca-8031-9864d3f48ed3" />
+<img width="352" height="318" alt="image" src="https://github.com/user-attachments/assets/c6b14abc-dd2d-4d1b-873d-ba524c6a62d0" />
 
 **Détails du prochain train :**
 
@@ -329,7 +329,7 @@ Voir le fichier [`exemple_automatisation`](./exemple_automatisation) : une alert
 
 **Tableau de bord :**
 
-<img width="315" height="360" alt="Dashboard" src="https://github.com/user-attachments/assets/033fd0ce-ab61-4e54-83de-4bdb85d8aa58" />
+<img width="313" height="298" alt="image" src="https://github.com/user-attachments/assets/def6bfa8-4117-4101-bf79-51f116ca3fd5" />
 
 ## Mise à jour
 
