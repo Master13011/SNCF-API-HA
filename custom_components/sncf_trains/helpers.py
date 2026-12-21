@@ -7,8 +7,7 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
-
-def parse_datetime(dt_str: str) -> datetime | None:
+def parse_datetime(dt_str: str | None) -> datetime | None:
     """Parse string to datetime."""
     if not dt_str:
         return None
@@ -18,7 +17,6 @@ def parse_datetime(dt_str: str) -> datetime | None:
         return dt_util.as_local(dt) if dt else None
     except (ValueError, TypeError):
         return None
-
 
 def format_time(dt_str: str) -> str:
     """Format a Navitia datetime string as dd/mm/YYYY - HH:MM."""
