@@ -443,53 +443,86 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             journey["arrival_date_time"] = (arrival + shift).strftime(fmt)
         journey["_gc_delay_applied"] = True
 
+
     async def _enrich_journeys(self, journeys: list[dict], station_uic: str) -> None:
         """Refresh live enrichment and retain last known data for each trip."""
         now = dt_util.now()
         active = []
+    
         for journey in journeys:
             key = self._circulation_key(journey, station_uic)
             arrival = parse_datetime(journey.get("arrival_date_time"))
+    
             if self._cancelled(journey):
-                self._circulation_cache.pop(key, None)
+                if key is not None:
+                    self._circulation_cache.pop(key, None)
                 continue
+    
             if arrival:
                 known_delay = (
                     (self._circulation_cache.get(key) or {})
                     .get("fields", {})
                     .get("gc_delay_minutes")
+                    if key is not None
+                    else None
                 )
                 if isinstance(known_delay, int) and known_delay > 0:
                     arrival += timedelta(minutes=known_delay)
-            if key and arrival:
+    
+            if key is not None and arrival:
                 cached = self._circulation_cache.get(key)
+    
                 if cached and cached["expires"] <= now:
                     self._circulation_cache.pop(key, None)
+    
                 if arrival > now:
-                    self._circulation_cache.setdefault(key, {"fields": {}})["expires"] = arrival + timedelta(hours=1)
+                    self._circulation_cache.setdefault(
+                        key, {"fields": {}}
+                    )["expires"] = arrival + timedelta(hours=1)
+    
             if not arrival or arrival > now:
                 active.append(journey)
+    
         try:
             if active:
                 await self._fetch_enrichment(active, station_uic)
         finally:
             for journey in journeys:
                 key = self._circulation_key(journey, station_uic)
-                cached = self._circulation_cache.get(key)
+                cached = (
+                    self._circulation_cache.get(key)
+                    if key is not None
+                    else None
+                )
+    
                 if self._cancelled(journey):
-                    self._circulation_cache.pop(key, None)
+                    if key is not None:
+                        self._circulation_cache.pop(key, None)
                     continue
+    
                 if not cached:
                     continue
+    
                 fields = cached["fields"]
+    
                 # Composition is a coherent snapshot: never mix two formations.
                 if journey.get("train_composition"):
-                    for field in ("train_composition", "train_units", "train_family",
-                                  "train_type", "train_cars", "train_cars_source"):
+                    for field in (
+                        "train_composition",
+                        "train_units",
+                        "train_family",
+                        "train_type",
+                        "train_cars",
+                        "train_cars_source",
+                    ):
                         fields[field] = journey.get(field)
                 else:
-                    journey.update({k: v for k, v in fields.items()
-                                    if k.startswith("train_") and k != "train_length"})
+                    journey.update({
+                        k: v
+                        for k, v in fields.items()
+                        if k.startswith("train_") and k != "train_length"
+                    })
+    
                 for field in (
                     "platform_track",
                     "arrival_platform_track",
@@ -503,6 +536,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                         fields[field] = journey[field]
                     elif field in fields:
                         journey[field] = fields[field]
+    
             for journey in journeys:
                 if not self._cancelled(journey):
                     self._apply_gc_delay(journey)
