@@ -348,9 +348,12 @@ def stop_identifiers(place: Any) -> list[str]:
         place.get("stop_point"),
         place.get("stop_area"),
     ):
-        if isinstance(obj, dict) and isinstance(obj.get("id"), str):
-            if obj["id"] not in ids:
-                ids.append(obj["id"])
+        if (
+            isinstance(obj, dict)
+            and isinstance(obj.get("id"), str)
+            and obj["id"] not in ids
+        ):
+            ids.append(obj["id"])
     return ids
 
 

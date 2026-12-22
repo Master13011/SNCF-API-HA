@@ -482,11 +482,12 @@ def test_gc_live_status_reads_delay_from_real_item():
     assert live == {"delay": 15, "status": "RETARD", "cancelled": False}
 
 
-def test_gc_live_status_delay_from_actual_time_when_no_delay_field():
+@pytest.mark.parametrize("suffix", ["+00:00", "Z"])
+def test_gc_live_status_delay_from_actual_time_when_no_delay_field(suffix):
     live = SncfUpdateCoordinator._gc_live_status(
         {
-            "scheduledTime": "2026-11-26T09:17:00+00:00",
-            "actualTime": "2026-11-26T09:22:00+00:00",
+            "scheduledTime": f"2026-11-26T09:17:00{suffix}",
+            "actualTime": f"2026-11-26T09:22:00{suffix}",
         }
     )
     assert live["delay"] == 5 and live["cancelled"] is False

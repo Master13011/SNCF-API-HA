@@ -412,7 +412,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         gc_time = (stop or item).get("scheduledTime")
         try:
             nav_time = parse_datetime(scheduled)
-            gc_dt = datetime.fromisoformat(gc_time.replace("Z", "+00:00"))
+            gc_dt = datetime.fromisoformat(gc_time)
             if nav_time is None:
                 return False
             if gc_dt.tzinfo is None:
@@ -521,12 +521,8 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 delay = int(raw_delay.strip())
             if delay is None:
                 try:
-                    actual = datetime.fromisoformat(
-                        str(source.get("actualTime")).replace("Z", "+00:00")
-                    )
-                    scheduled = datetime.fromisoformat(
-                        str(source.get("scheduledTime")).replace("Z", "+00:00")
-                    )
+                    actual = datetime.fromisoformat(str(source.get("actualTime")))
+                    scheduled = datetime.fromisoformat(str(source.get("scheduledTime")))
                     delay = round((actual - scheduled).total_seconds() / 60)
                 except (TypeError, ValueError):
                     delay = None
@@ -1306,11 +1302,10 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 for station_uic, station_journeys in by_station.items():
                     try:
                         await self._enrich_journeys(station_journeys, station_uic)
-                    except Exception as err:
-                        _LOGGER.debug(
-                            "G&C enrichment failed for station %s: %s",
+                    except Exception:  # noqa: BLE001 - retain base journeys if optional enrichment fails
+                        _LOGGER.exception(
+                            "G&C enrichment failed for station %s; retaining base journeys",
                             station_uic,
-                            err,
                         )
 
             trains[subentry_id] = filtered_journeys

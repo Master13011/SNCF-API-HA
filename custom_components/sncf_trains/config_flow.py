@@ -237,13 +237,17 @@ class SncfTrainsOptionsFlowHandler(OptionsFlow):
 class TrainSubentryFlowHandler(ConfigSubentryFlow):
     """Flow for managing trains subentries."""
 
+    def __init__(self) -> None:
+        """Initialize the train subentry flow."""
+        super().__init__()
+        self.departure_options: dict[str, dict[str, Any]] = {}
+        self.arrival_options: dict[str, dict[str, Any]] = {}
+
     api: SncfApiClient | None = None
     departure_city: str | None = None
     departure_station: str | None = None
     arrival_city: str | None = None
     arrival_station: str | None = None
-    departure_options: dict = {}
-    arrival_options: dict = {}
     config_entry: ConfigEntry | None = None
 
     async def async_step_departure_city(
