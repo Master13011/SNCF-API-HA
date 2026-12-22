@@ -33,8 +33,18 @@ async def async_setup_entry(
     entry: SncfDataConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up SNCF entities from a config entry."""
+    """Set up SNCF entities from a config entry.
 
+    Parameters
+    ----------
+    hass : HomeAssistant
+    entry : SncfDataConfigEntry
+    async_add_entities : AddEntitiesCallback
+
+    Returns
+    -------
+    None
+    """
     coordinator: SncfUpdateCoordinator = entry.runtime_data
 
     # Capteur global "Trajets"
@@ -94,6 +104,14 @@ def get_transport_section(journey: dict[str, Any]) -> dict[str, Any]:
 
     We therefore search explicitly for the public_transport section and
     fall back to the first section for compatibility.
+
+    Parameters
+    ----------
+    journey : dict[str | Any]
+
+    Returns
+    -------
+    dict[str | Any]
     """
     sections = journey.get("sections", [])
 
@@ -135,7 +153,16 @@ class SncfJourneySensor(
         self,
         coordinator: SncfUpdateCoordinator,
     ) -> None:
-        """Initialize."""
+        """Initialize.
+
+        Parameters
+        ----------
+        coordinator : SncfUpdateCoordinator
+
+        Returns
+        -------
+        None
+        """
         super().__init__(coordinator)
 
         self._attr_unique_id = f"sncf_trains_{coordinator.entry.entry_id}"
@@ -159,8 +186,12 @@ class SncfJourneySensor(
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        """Handle updated data from the coordinator."""
+        """Handle updated data from the coordinator.
 
+        Returns
+        -------
+        None
+        """
         self._attr_native_value = len(self.coordinator.data)
 
         self._attr_extra_state_attributes = {
@@ -188,7 +219,18 @@ class SncfTrainSensor(
         train_id: str,
         journey_id: int,
     ) -> None:
-        """Initialize the sensor."""
+        """Initialize the sensor.
+
+        Parameters
+        ----------
+        coordinator : SncfUpdateCoordinator
+        train_id : str
+        journey_id : int
+
+        Returns
+        -------
+        None
+        """
         super().__init__(coordinator)
 
         self.tid = train_id
@@ -220,13 +262,22 @@ class SncfTrainSensor(
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        """Handle updated data from the coordinator."""
+        """Handle updated data from the coordinator.
+
+        Returns
+        -------
+        None
+        """
         self._update_from_journeys()
         self.async_write_ha_state()
 
     def _update_from_journeys(self) -> None:
-        """Compute state and attributes from the coordinator data."""
+        """Compute state and attributes from the coordinator data.
 
+        Returns
+        -------
+        None
+        """
         journeys = self.coordinator.data.get(
             self.tid,
             [],
@@ -254,8 +305,16 @@ class SncfTrainSensor(
         self,
         journey: dict[str, Any],
     ) -> dict[str, Any]:
-        """Return extra attributes for a journey."""
+        """Return extra attributes for a journey.
 
+        Parameters
+        ----------
+        journey : dict[str | Any]
+
+        Returns
+        -------
+        dict[str | Any]
+        """
         section = get_transport_section(journey)
 
         arr_dt = parse_datetime(
@@ -360,7 +419,17 @@ class SncfAllTrainsLineSensor(
         coordinator: SncfUpdateCoordinator,
         train_id: str,
     ) -> None:
-        """Initialize the line sensor."""
+        """Initialize the line sensor.
+
+        Parameters
+        ----------
+        coordinator : SncfUpdateCoordinator
+        train_id : str
+
+        Returns
+        -------
+        None
+        """
         super().__init__(coordinator)
 
         self.tid = train_id
@@ -385,13 +454,22 @@ class SncfAllTrainsLineSensor(
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        """Update all trains values on a single line."""
+        """Update all trains values on a single line.
+
+        Returns
+        -------
+        None
+        """
         self._update_state()
         self.async_write_ha_state()
 
     def _update_state(self) -> None:
-        """Compute state and attributes from the coordinator data."""
+        """Compute state and attributes from the coordinator data.
 
+        Returns
+        -------
+        None
+        """
         journeys = self.coordinator.data.get(
             self.tid,
             [],

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.components.diagnostics import async_redact_data
 
 from .const import (
     CONF_API_KEY,
@@ -14,10 +14,8 @@ from .const import (
     CONF_TIME_END,
     CONF_TIME_START,
     CONF_TO,
-    DOMAIN,
 )
 from .helpers import get_train_num
-
 
 TO_REDACT = {CONF_API_KEY}
 
@@ -26,7 +24,17 @@ async def async_get_config_entry_diagnostics(
     hass: HomeAssistant,
     entry: ConfigEntry,
 ) -> dict[str, Any]:
-    """Return diagnostics for a config entry."""
+    """Return diagnostics for a config entry.
+
+    Parameters
+    ----------
+    hass : HomeAssistant
+    entry : ConfigEntry
+
+    Returns
+    -------
+    dict[str | Any]
+    """
     data: dict[str, Any] = {}
 
     # -----------------------------------------------------------------

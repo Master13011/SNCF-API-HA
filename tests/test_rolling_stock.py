@@ -7,7 +7,6 @@ from custom_components.sncf_trains.rolling_stock import (
     identifier_materiel,
 )
 
-
 # --- identifier_materiel -----------------------------------------------------
 
 

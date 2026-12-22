@@ -88,7 +88,16 @@ TGV_EXPLICITES: dict[str, tuple[str, int | None]] = {
 
 
 def identifier_materiel(reference: str) -> dict[str, Any] | None:
-    """Reconnaît une rame sans déduire abusivement sa version."""
+    """Reconnaît une rame sans déduire abusivement sa version.
+
+    Parameters
+    ----------
+    reference : str
+
+    Returns
+    -------
+    dict[str | Any] | None
+    """
     raw = str(reference).upper().strip()
     # API references can contain an operator prefix, e.g. 0KSRA-Z24595.
     raw = raw.rsplit("-", 1)[-1]
@@ -129,7 +138,16 @@ def identifier_materiel(reference: str) -> dict[str, Any] | None:
 
 
 def analyser_composition(elements: list) -> dict[str, Any]:
-    """Somme les caisses connues, sans assimiler locomotive et voiture."""
+    """Somme les caisses connues, sans assimiler locomotive et voiture.
+
+    Parameters
+    ----------
+    elements : list
+
+    Returns
+    -------
+    dict[str | Any]
+    """
     rames = [
         element.get("numeroAffectation")
         for element in elements
@@ -163,12 +181,18 @@ def analyser_composition(elements: list) -> dict[str, Any]:
         "train_units": trainsets,
         "train_composition": rames,
         "train_family": (
-            "Matériel tracté" if hauled and len(elements) > 1
-            else next(iter(familles)) if complet and len(familles) == 1 else None
+            "Matériel tracté"
+            if hauled and len(elements) > 1
+            else next(iter(familles))
+            if complet and len(familles) == 1
+            else None
         ),
         "train_type": (
-            next(iter(locomotive_types)) if hauled and len(locomotive_types) == 1
-            else next(iter(types)) if complet and len(types) == 1 else None
+            next(iter(locomotive_types))
+            if hauled and len(locomotive_types) == 1
+            else next(iter(types))
+            if complet and len(types) == 1
+            else None
         ),
         "train_cars": voitures,
         "train_cars_source": "catalogue" if voitures is not None else "inconnue",

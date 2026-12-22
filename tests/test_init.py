@@ -22,7 +22,6 @@ from custom_components.sncf_trains.const import (
     DOMAIN,
 )
 
-
 # --- async_setup: Lovelace card registration ---------------------------------
 
 

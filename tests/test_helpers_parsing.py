@@ -9,7 +9,6 @@ from custom_components.sncf_trains.helpers import (
     parse_datetime,
 )
 
-
 # --- parse_datetime / format_time / get_duration -----------------------------
 
 
@@ -47,9 +46,7 @@ def test_get_duration_in_minutes():
 def test_get_duration_missing_or_invalid_dates():
     assert get_duration({}) == 0
     assert get_duration({"departure_date_time": "20261109T070600"}) == 0
-    assert (
-        get_duration({"departure_date_time": "x", "arrival_date_time": "y"}) == 0
-    )
+    assert get_duration({"departure_date_time": "x", "arrival_date_time": "y"}) == 0
 
 
 # --- get_train_num -----------------------------------------------------------
@@ -202,9 +199,7 @@ def test_summary_uses_top_level_cause_first():
                 "cause": "Panne de signalisation",
                 "severity": {"effect": "NO_SERVICE"},
                 "messages": [{"text": "Train supprimé"}],
-                "impacted_objects": [
-                    {"impacted_stops": [{"cause": "Autre cause"}]}
-                ],
+                "impacted_objects": [{"impacted_stops": [{"cause": "Autre cause"}]}],
             }
         ]
     }

@@ -1,6 +1,5 @@
 """Tests for the SNCF API client."""
 
-import asyncio
 import base64
 
 import pytest
@@ -92,7 +91,7 @@ async def test_fetch_departures_server_error_returns_none(client, aioclient_mock
     assert await client.fetch_departures(STOP_AREA) is None
 
 
-@pytest.mark.parametrize("error", [ClientError("boom"), asyncio.TimeoutError()])
+@pytest.mark.parametrize("error", [ClientError("boom"), TimeoutError()])
 async def test_fetch_departures_network_error_returns_none(
     client, aioclient_mock, error
 ):
@@ -146,7 +145,11 @@ async def test_fetch_journeys_attaches_disruptions(client, aioclient_mock):
             "journeys": [
                 {
                     "sections": [
-                        {"display_informations": {"links": [{"type": "disruption", "id": "d1"}]}}
+                        {
+                            "display_informations": {
+                                "links": [{"type": "disruption", "id": "d1"}]
+                            }
+                        }
                     ]
                 },
                 {"sections": []},
@@ -185,10 +188,8 @@ async def test_fetch_journeys_server_error_returns_none(client, aioclient_mock):
     assert await client.fetch_journeys("a", "b", "20261109T070000") is None
 
 
-@pytest.mark.parametrize("error", [ClientError("boom"), asyncio.TimeoutError()])
-async def test_fetch_journeys_network_error_returns_none(
-    client, aioclient_mock, error
-):
+@pytest.mark.parametrize("error", [ClientError("boom"), TimeoutError()])
+async def test_fetch_journeys_network_error_returns_none(client, aioclient_mock, error):
     aioclient_mock.get(JOURNEYS_URL, exc=error)
     assert await client.fetch_journeys("a", "b", "20261109T070000") is None
 
@@ -220,7 +221,7 @@ async def test_search_stations_server_error_returns_none(client, aioclient_mock)
     assert await client.search_stations("Lyon") is None
 
 
-@pytest.mark.parametrize("error", [ClientError("boom"), asyncio.TimeoutError()])
+@pytest.mark.parametrize("error", [ClientError("boom"), TimeoutError()])
 async def test_search_stations_network_error_returns_none(
     client, aioclient_mock, error
 ):
@@ -281,7 +282,7 @@ async def test_fetch_station_name_unauthorized(client, aioclient_mock):
         await client.fetch_station_name(STOP_AREA)
 
 
-@pytest.mark.parametrize("error", [ClientError("boom"), asyncio.TimeoutError()])
+@pytest.mark.parametrize("error", [ClientError("boom"), TimeoutError()])
 async def test_fetch_station_name_network_error_returns_none(
     client, aioclient_mock, error
 ):

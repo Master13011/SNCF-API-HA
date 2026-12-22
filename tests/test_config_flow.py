@@ -242,9 +242,7 @@ async def test_train_subentry_happy_path(hass):
         "train_count": 5,
     }
 
-    assert result["unique_id"] == (
-        "stop_area:dep_stop_area:arr_07:00_10:00"
-    )
+    assert result["unique_id"] == ("stop_area:dep_stop_area:arr_07:00_10:00")
 
 
 @pytest.mark.asyncio

@@ -283,9 +283,7 @@ def test_line_sensor_aggregates_all_journeys():
         base_arr="20261109T090900",
     )
 
-    sensor = SncfAllTrainsLineSensor(
-        _coordinator({"sub1": [on_time, delayed]}), "sub1"
-    )
+    sensor = SncfAllTrainsLineSensor(_coordinator({"sub1": [on_time, delayed]}), "sub1")
 
     assert sensor.native_value == 2
     attrs = sensor.extra_state_attributes

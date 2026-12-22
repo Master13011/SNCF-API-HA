@@ -99,9 +99,7 @@ async def test_api_key_is_redacted(hass):
 async def test_coordinator_information(hass):
     entry = _entry({"sub1": [_journey()]})
 
-    coordinator = (await async_get_config_entry_diagnostics(hass, entry))[
-        "coordinator"
-    ]
+    coordinator = (await async_get_config_entry_diagnostics(hass, entry))["coordinator"]
 
     assert coordinator["available"] is True
     assert coordinator["last_update_success"] is True
@@ -149,9 +147,9 @@ async def test_subentry_and_journey_details(hass):
 async def test_journeys_are_limited_to_ten_but_counted_entirely(hass):
     entry = _entry({"sub1": [_journey(str(n)) for n in range(12)]})
 
-    subentry = (await async_get_config_entry_diagnostics(hass, entry))[
-        "subentries"
-    ]["sub1"]
+    subentry = (await async_get_config_entry_diagnostics(hass, entry))["subentries"][
+        "sub1"
+    ]
 
     assert subentry["journeys_count"] == 12
     assert len(subentry["journeys"]) == 10
@@ -162,9 +160,9 @@ async def test_invalid_journeys_and_sections_are_flagged(hass):
     broken_section["sections"] = ["oops"]
     entry = _entry({"sub1": ["oops", broken_section]})
 
-    journeys = (await async_get_config_entry_diagnostics(hass, entry))[
-        "subentries"
-    ]["sub1"]["journeys"]
+    journeys = (await async_get_config_entry_diagnostics(hass, entry))["subentries"][
+        "sub1"
+    ]["journeys"]
 
     assert journeys[0] == {"index": 0, "invalid": True, "value_type": "str"}
     assert journeys[1]["sections"] == [

@@ -1,12 +1,10 @@
 """Tests for the SNCF data update coordinator."""
 
-import asyncio
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.sncf_trains.const import (
     CONF_API_KEY,
@@ -18,7 +16,6 @@ from custom_components.sncf_trains.const import (
     CONF_TIME_START,
     CONF_TO,
     CONF_UPDATE_INTERVAL,
-    DOMAIN,
 )
 from custom_components.sncf_trains.coordinator import SncfUpdateCoordinator
 
@@ -321,7 +318,7 @@ async def test_coordinator_retries_timeout(hass):
     mock_api = AsyncMock()
     mock_api.fetch_journeys = AsyncMock(
         side_effect=[
-            asyncio.TimeoutError(),
+            TimeoutError(),
             [
                 {
                     "id": "journey_1",
@@ -422,7 +419,9 @@ async def test_coordinator_uses_theoretical_schedule_after_realtime_is_empty(has
     coordinator = SncfUpdateCoordinator(hass, entry)
 
     mock_api = AsyncMock()
-    mock_api.fetch_journeys = AsyncMock(side_effect=[[], [{"id": "scheduled", "nb_transfers": 0}]])
+    mock_api.fetch_journeys = AsyncMock(
+        side_effect=[[], [{"id": "scheduled", "nb_transfers": 0}]]
+    )
     coordinator.api_client = mock_api
 
     with patch(
@@ -475,9 +474,7 @@ async def test_coordinator_resolves_new_station_ids_after_old_ids_fail(hass):
     ):
         data = await coordinator._async_update_data()
 
-    assert data == {
-        "subentry_1": [{"id": "new_ids_journey", "nb_transfers": 0}]
-    }
+    assert data == {"subentry_1": [{"id": "new_ids_journey", "nb_transfers": 0}]}
     # The resolved IDs are saved in the subentry (survive restarts)
     mock_update_subentry.assert_called_once()
     saved = mock_update_subentry.call_args.kwargs["data"]
@@ -492,7 +489,9 @@ async def test_coordinator_resolves_new_station_ids_after_old_ids_fail(hass):
 
 
 @pytest.mark.asyncio
-async def test_coordinator_resolves_station_names_without_case_or_accent_sensitivity(hass):
+async def test_coordinator_resolves_station_names_without_case_or_accent_sensitivity(
+    hass,
+):
     """Station matching tolerates case, accents and whitespace differences."""
     coordinator = SncfUpdateCoordinator(hass, _create_entry())
     mock_api = AsyncMock()
@@ -819,8 +818,9 @@ async def test_enrichment_survives_departure_and_refreshes_arrival_track(hass):
             "arrival_uic": "87723478",
             "departure_date_time": departure,
             "arrival_date_time": arrival,
-            "sections": [{"type": "public_transport",
-                          "base_departure_date_time": departure}],
+            "sections": [
+                {"type": "public_transport", "base_departure_date_time": departure}
+            ],
         }
 
     def response(payload, status=200):
@@ -829,30 +829,45 @@ async def test_enrichment_survives_departure_and_refreshes_arrival_track(hass):
         context.__aenter__.return_value.json = AsyncMock(return_value=payload)
         return context
 
-    item = {"trainNumber": "17629", "circulationId": "test-course",
-            "scheduledTime": departure}
+    item = {
+        "trainNumber": "17629",
+        "circulationId": "test-course",
+        "scheduledTime": departure,
+    }
     detail = {
         "scheduledTime": departure,
         "JourneyStop": [
-            {"uic": "0087723197", "scheduledTime": departure,
-             "platform": {"track": "J"}},
-            {"uic": "0087723478", "scheduledTime": arrival,
-             "platform": {"track": "A"}},
+            {
+                "uic": "0087723197",
+                "scheduledTime": departure,
+                "platform": {"track": "J"},
+            },
+            {"uic": "0087723478", "scheduledTime": arrival, "platform": {"track": "A"}},
         ],
-        "composition": {"element": [
-            {"numeroAffectation": "0KSRA-Z24633"},
-            {"numeroAffectation": "0KSRA-Z24757"},
-        ]},
+        "composition": {
+            "element": [
+                {"numeroAffectation": "0KSRA-Z24633"},
+                {"numeroAffectation": "0KSRA-Z24757"},
+            ]
+        },
     }
     session = MagicMock()
     session.get.side_effect = [
-        response([item]), response([{**detail, "JourneyStop": detail["JourneyStop"][:1]}]),
-        response([]), response([detail]),
-        response([], 503), response([], 503),
+        response([item]),
+        response([{**detail, "JourneyStop": detail["JourneyStop"][:1]}]),
+        response([]),
+        response([detail]),
+        response([], 503),
+        response([], 503),
     ]
     with (
-        patch("custom_components.sncf_trains.coordinator.dt_util.now", return_value=now),
-        patch("custom_components.sncf_trains.coordinator.async_get_clientsession", return_value=session),
+        patch(
+            "custom_components.sncf_trains.coordinator.dt_util.now", return_value=now
+        ),
+        patch(
+            "custom_components.sncf_trains.coordinator.async_get_clientsession",
+            return_value=session,
+        ),
     ):
         first = journey()
         await coordinator._enrich_journeys([first], "0087723197")

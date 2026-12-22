@@ -7,8 +7,18 @@ from typing import Any
 
 from homeassistant.util import dt as dt_util
 
+
 def parse_datetime(dt_str: str | None) -> datetime | None:
-    """Parse string to datetime."""
+    """Parse string to datetime.
+
+    Parameters
+    ----------
+    dt_str : str | None
+
+    Returns
+    -------
+    datetime | None
+    """
     if not dt_str:
         return None
 
@@ -18,14 +28,33 @@ def parse_datetime(dt_str: str | None) -> datetime | None:
     except (ValueError, TypeError):
         return None
 
+
 def format_time(dt_str: str) -> str:
-    """Format a Navitia datetime string as dd/mm/YYYY - HH:MM."""
+    """Format a Navitia datetime string as dd/mm/YYYY - HH:MM.
+
+    Parameters
+    ----------
+    dt_str : str
+
+    Returns
+    -------
+    str
+    """
     dt = parse_datetime(dt_str)
     return dt.strftime("%d/%m/%Y - %H:%M") if dt else "N/A"
 
 
 def get_train_num(journey: dict[str, Any]) -> str:
-    """Extract the commercial train number from a journey."""
+    """Extract the commercial train number from a journey.
+
+    Parameters
+    ----------
+    journey : dict[str | Any]
+
+    Returns
+    -------
+    str
+    """
     # ---------------------------------------------------------
     # 1. Le journey peut directement contenir le numéro
     # ---------------------------------------------------------
@@ -107,7 +136,16 @@ def get_train_num(journey: dict[str, Any]) -> str:
 
 
 def get_duration(journey: dict[str, Any]) -> int:
-    """Compute journey duration in minutes."""
+    """Compute journey duration in minutes.
+
+    Parameters
+    ----------
+    journey : dict[str | Any]
+
+    Returns
+    -------
+    int
+    """
     dep = parse_datetime(journey.get("departure_date_time", ""))
 
     arr = parse_datetime(journey.get("arrival_date_time", ""))
@@ -119,7 +157,17 @@ def get_duration(journey: dict[str, Any]) -> int:
 
 
 def attach_disruptions(journeys: list, disruptions: list) -> None:
-    """Link the response-level disruptions to the journeys they affect."""
+    """Link the response-level disruptions to the journeys they affect.
+
+    Parameters
+    ----------
+    journeys : list
+    disruptions : list
+
+    Returns
+    -------
+    None
+    """
     by_id = {}
     for disruption in disruptions:
         if not isinstance(disruption, dict):
@@ -153,10 +201,20 @@ def disruption_summary(journey: dict) -> dict:
 
     Cause and message fall back to Gares & Connexions, because the SNCF API
     often leaves them empty since its NeTEx/SIRI switch.
+
+    Parameters
+    ----------
+    journey : dict
+
+    Returns
+    -------
+    dict
     """
-    summary = {"disruption_cause": journey.get("gc_cause"),
-               "disruption_effect": None,
-               "disruption_message": journey.get("gc_message")}
+    summary = {
+        "disruption_cause": journey.get("gc_cause"),
+        "disruption_effect": None,
+        "disruption_message": journey.get("gc_message"),
+    }
     disruptions = journey.get("disruptions") or []
     if not disruptions:
         return summary
@@ -164,7 +222,7 @@ def disruption_summary(journey: dict) -> dict:
     cause = main.get("cause") or None
     if not cause:
         for impacted in main.get("impacted_objects") or []:
-            for stop in (impacted.get("impacted_stops") or []):
+            for stop in impacted.get("impacted_stops") or []:
                 if stop.get("cause"):
                     cause = stop["cause"]
                     break
@@ -184,6 +242,14 @@ def gc_disruption_info(*sources: Any) -> tuple[str | None, str | None]:
 
     The first source with a French disruption message wins. The cause is the
     text after "Cause :"; it stays None when the message has no such label.
+
+    Parameters
+    ----------
+    sources : Any
+
+    Returns
+    -------
+    tuple[str | None | str | None]
     """
     for source in sources:
         if not isinstance(source, dict):
@@ -226,13 +292,31 @@ _UIC_IN_ID = re.compile(r"(?<![0-9A-Za-z])([0-9]{8}|00[0-9]{8})(?![0-9A-Za-z-])"
 
 
 def _normalize_uic(value: Any) -> str | None:
-    """Return the UIC as 7-8 digits without leading zeros, or None."""
+    """Return the UIC as 7-8 digits without leading zeros, or None.
+
+    Parameters
+    ----------
+    value : Any
+
+    Returns
+    -------
+    str | None
+    """
     digits = re.sub(r"\D", "", str(value or "")).lstrip("0")
     return digits if 7 <= len(digits) <= 8 else None
 
 
 def uic_from_codes(codes: Any) -> str | None:
-    """Return the UIC found in a Navitia ``codes`` list."""
+    """Return the UIC found in a Navitia ``codes`` list.
+
+    Parameters
+    ----------
+    codes : Any
+
+    Returns
+    -------
+    str | None
+    """
     if not isinstance(codes, list):
         return None
     for code in codes:
@@ -246,7 +330,16 @@ def uic_from_codes(codes: Any) -> str | None:
 
 
 def stop_identifiers(place: Any) -> list[str]:
-    """Return every stop_point / stop_area / place id carried by a place."""
+    """Return every stop_point / stop_area / place id carried by a place.
+
+    Parameters
+    ----------
+    place : Any
+
+    Returns
+    -------
+    list[str]
+    """
     if not isinstance(place, dict):
         return []
     ids: list[str] = []
@@ -280,7 +373,16 @@ _UIC_FALLBACK_BY_NAME = {
 
 
 def _normalize_name(name: str) -> str:
-    """Normalize a station name: no accents, case, dots, hyphens or '(City)'."""
+    """Normalize a station name: no accents, case, dots, hyphens or '(City)'.
+
+    Parameters
+    ----------
+    name : str
+
+    Returns
+    -------
+    str
+    """
     text = unicodedata.normalize("NFKD", name)
     text = "".join(c for c in text if not unicodedata.combining(c))
     text = re.sub(r"\s*\(.*?\)\s*", " ", text)
@@ -289,7 +391,16 @@ def _normalize_name(name: str) -> str:
 
 
 def _fallback_uic(place: dict) -> str | None:
-    """Return a known UIC for stations that carry none in the API."""
+    """Return a known UIC for stations that carry none in the API.
+
+    Parameters
+    ----------
+    place : dict
+
+    Returns
+    -------
+    str | None
+    """
     for identifier in stop_identifiers(place):
         for uuid, uic in _UIC_FALLBACK_BY_NETEX.items():
             if uuid in identifier:
@@ -308,6 +419,14 @@ def get_stop_uic(place: Any) -> str | None:
 
     Order: ``codes`` of the stop_point, of the stop_area, of the place itself,
     then (legacy IDs) an 8-digit UIC embedded in one of the identifiers.
+
+    Parameters
+    ----------
+    place : Any
+
+    Returns
+    -------
+    str | None
     """
     if not isinstance(place, dict):
         return None
@@ -332,10 +451,18 @@ def get_stop_uic(place: Any) -> str | None:
 
 
 def is_station_place(place: Any) -> bool:
-    """True si le résultat de recherche est une gare (stop_point / stop_area).
+    """Return whether a search result represents a station.
 
     L'API renvoie aussi des communes (admin:), adresses et lieux d'intérêt,
     même quand on demande ``type[]=stop_point``.
+
+    Parameters
+    ----------
+    place : Any
+
+    Returns
+    -------
+    bool
     """
     if not isinstance(place, dict):
         return False
@@ -348,14 +475,39 @@ def is_station_place(place: Any) -> bool:
 
 
 def station_label(place: dict) -> str:
-    """Libellé lisible d'une gare : « Nom (Ville) – UIC 8775xxxx »."""
+    """Libellé lisible d'une gare : « Nom (Ville) – UIC 8775xxxx ».
+
+    Parameters
+    ----------
+    place : dict
+
+    Returns
+    -------
+    str
+    """
     name = str(place.get("name") or place.get("id") or "")
     uic = get_stop_uic(place)
     return f"{name} – UIC {uic}" if uic else name
 
 
 def parse_hhmm(value: Any) -> tuple[int, int]:
-    """Parse "HH:MM" ou "HH:MM:SS" en (heure, minute)."""
+    """Parse "HH:MM" ou "HH:MM:SS" en (heure, minute).
+
+    Parameters
+    ----------
+    value : Any
+
+    Returns
+    -------
+    tuple[int | int]
+
+    Raises
+    ------
+    ValueError
+        If len(parts) < 2
+    ValueError
+        If not (0 <= hour <= 23 and 0 <= minute <= 59)
+    """
     parts = str(value).strip().split(":")
     if len(parts) < 2:
         raise ValueError(f"Heure invalide : {value!r}")
@@ -366,6 +518,15 @@ def parse_hhmm(value: Any) -> tuple[int, int]:
 
 
 def normalize_hhmm(value: Any) -> str:
-    """Normalise une heure en "HH:MM" (format stocké dans la configuration)."""
+    """Normalise une heure en "HH:MM" (format stocké dans la configuration).
+
+    Parameters
+    ----------
+    value : Any
+
+    Returns
+    -------
+    str
+    """
     hour, minute = parse_hhmm(value)
     return f"{hour:02d}:{minute:02d}"

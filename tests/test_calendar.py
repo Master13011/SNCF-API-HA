@@ -201,7 +201,9 @@ def test_event_is_hidden_while_the_coordinator_is_failing():
 
 
 async def test_get_events_returns_all_journeys(hass):
-    calendar = _calendar({"sub1": [_journey(), _journey("20261109T082300", section_id="s2")]})
+    calendar = _calendar(
+        {"sub1": [_journey(), _journey("20261109T082300", section_id="s2")]}
+    )
 
     events = await calendar.async_get_events(
         hass, datetime(2026, 11, 9), datetime(2026, 11, 10)

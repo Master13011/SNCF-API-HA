@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import re
 import time
 from datetime import datetime, timedelta
 from typing import Any
@@ -15,24 +14,12 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .helpers import (
-    disruption_summary,
-    format_time,
-    gc_disruption_info,
-    get_duration,
-    get_stop_uic,
-    get_train_num,
-    parse_datetime,
-    parse_hhmm,
-    stop_identifiers,
-)
-from .rolling_stock import analyser_composition
 from .api import SncfApiClient
 from .const import (
     CONF_API_KEY,
-    CONF_FROM,
-    CONF_DEPARTURE_NAME,
     CONF_ARRIVAL_NAME,
+    CONF_DEPARTURE_NAME,
+    CONF_FROM,
     CONF_OUTSIDE_INTERVAL,
     CONF_TIME_END,
     CONF_TIME_START,
@@ -41,6 +28,16 @@ from .const import (
     DEFAULT_OUTSIDE_INTERVAL,
     DEFAULT_UPDATE_INTERVAL,
 )
+from .helpers import (
+    disruption_summary,
+    gc_disruption_info,
+    get_stop_uic,
+    get_train_num,
+    parse_datetime,
+    parse_hhmm,
+    stop_identifiers,
+)
+from .rolling_stock import analyser_composition
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -53,7 +50,14 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
     """Coordonnateur pour récupérer les données des trajets SNCF."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry):
-        """Initialisation."""
+        """Initialize the coordinator.
+
+        Parameters
+        ----------
+        hass : HomeAssistant
+        entry : ConfigEntry
+
+        """
         self.entry = entry
         self.api_client = None
         # IDs NeTEx may differ from the legacy Navitia IDs. Cache resolved IDs
@@ -86,7 +90,19 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         )
 
     async def _async_setup(self) -> None:
-        """Paramétrage du coordinateur."""
+        """Paramétrage du coordinateur.
+
+        Returns
+        -------
+        None
+
+        Raises
+        ------
+        ConfigEntryAuthFailed
+            If '401' in str(err) or '403' in str(err)
+        UpdateFailed
+            Re-Raised from Exception
+        """
         api_key = self.entry.data[CONF_API_KEY]
 
         try:
@@ -107,7 +123,17 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
 
     @staticmethod
     def _needs_station_name(name: Any, station_id: str) -> bool:
-        """Indique si le nom enregistré est absent ou n'est qu'un identifiant."""
+        """Indique si le nom enregistré est absent ou n'est qu'un identifiant.
+
+        Parameters
+        ----------
+        name : Any
+        station_id : str
+
+        Returns
+        -------
+        bool
+        """
         if not isinstance(name, str) or not name.strip():
             return True
         return name == station_id or name.startswith(
@@ -122,6 +148,15 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         Tant que les anciens IDs sont reconnus par l'API, on récupère le nom
         et on le sauvegarde dans la sous-entrée. Meilleur effort : toute erreur
         est ignorée et sera retentée au prochain démarrage.
+
+        Returns
+        -------
+        None
+
+        Raises
+        ------
+        ConfigEntryAuthFailed
+            Re-raising this handled exception
         """
         if self.api_client is None:
             return
@@ -166,7 +201,17 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     )
 
     def _build_datetime_param(self, time_start, time_end) -> str:
-        """Construit le paramètre datetime pour l'API."""
+        """Construit le paramètre datetime pour l'API.
+
+        Parameters
+        ----------
+        time_start
+        time_end
+
+        Returns
+        -------
+        str
+        """
         now = dt_util.now()
 
         h_start, m_start = parse_hhmm(time_start)
@@ -196,7 +241,17 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         time_start,
         time_end,
     ) -> timedelta | None:
-        """Ajuste la fréquence selon la plage horaire."""
+        """Ajuste la fréquence selon la plage horaire.
+
+        Parameters
+        ----------
+        time_start
+        time_end
+
+        Returns
+        -------
+        timedelta | None
+        """
         now = dt_util.now()
 
         h_start, m_start = parse_hhmm(time_start)
@@ -249,13 +304,25 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
 
         return new_interval
 
-
     async def _async_stop_uic(self, place: Any) -> str | None:
         """Return the UIC (8 digits) of a section ``from``/``to`` place.
 
         1. ``codes`` embedded in the journey response (new NeTEx referential);
         2. legacy IDs carrying the UIC;
         3. lookup of the stop through the API (cached).
+
+        Parameters
+        ----------
+        place : Any
+
+        Returns
+        -------
+        str | None
+
+        Raises
+        ------
+        ConfigEntryAuthFailed
+            Re-raising this handled exception
         """
         uic = get_stop_uic(place)
         if uic:
@@ -293,26 +360,53 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
 
     @staticmethod
     def _train_number(value: Any) -> str:
-        """Normalize train numbers without changing their significant digits."""
+        """Normalize train numbers without changing their significant digits.
+
+        Parameters
+        ----------
+        value : Any
+
+        Returns
+        -------
+        str
+        """
         return "".join(str(value or "").split()).lstrip("0") or "0"
 
     @staticmethod
     def _matching_departure(journey: dict, item: dict, station_uic: str) -> bool:
-        """Match a train at the selected boarding station and on the same day."""
+        """Match a train at the selected boarding station and on the same day.
+
+        Parameters
+        ----------
+        journey : dict
+        item : dict
+        station_uic : str
+
+        Returns
+        -------
+        bool
+        """
         from datetime import datetime
 
         sections = journey.get("sections") or []
         section = next(
-            (s for s in sections if isinstance(s, dict)
-             and s.get("type") == "public_transport"),
+            (
+                s
+                for s in sections
+                if isinstance(s, dict) and s.get("type") == "public_transport"
+            ),
             {},
         )
         scheduled = section.get("base_departure_date_time") or journey.get(
             "departure_date_time"
         )
         stop = next(
-            (s for s in (item.get("JourneyStop") or [])
-             if isinstance(s, dict) and str(s.get("uic", "")).zfill(10) == station_uic),
+            (
+                s
+                for s in (item.get("JourneyStop") or [])
+                if isinstance(s, dict)
+                and str(s.get("uic", "")).zfill(10) == station_uic
+            ),
             None,
         )
         gc_time = (stop or item).get("scheduledTime")
@@ -328,22 +422,54 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             return False
 
     def _circulation_key(self, journey: dict, station_uic: str) -> tuple | None:
+        """Build the key used to look up live train circulation data.
+
+        Parameters
+        ----------
+        journey : dict
+        station_uic : str
+
+        Returns
+        -------
+        tuple | None
+        """
         section = next(
-            (s for s in journey.get("sections", []) if isinstance(s, dict)
-             and s.get("type") == "public_transport"), {},
+            (
+                s
+                for s in journey.get("sections", [])
+                if isinstance(s, dict) and s.get("type") == "public_transport"
+            ),
+            {},
         )
         scheduled = parse_datetime(section.get("base_departure_date_time"))
         number = get_train_num(journey)
         arrival = journey.get("arrival_uic") or get_stop_uic(section.get("to"))
         if not (scheduled and number and arrival):
             return None
-        return (self._train_number(number), station_uic, str(arrival).zfill(10), scheduled.isoformat())
+        return (
+            self._train_number(number),
+            station_uic,
+            str(arrival).zfill(10),
+            scheduled.isoformat(),
+        )
 
     @staticmethod
     def _cancelled(journey: dict) -> bool:
-        return str(journey.get("status", "")).upper() in {
-            "NO_SERVICE", "CANCELLED", "CANCELED"
-        } or disruption_summary(journey)["disruption_effect"] == "NO_SERVICE"
+        """Return whether the journey is cancelled.
+
+        Parameters
+        ----------
+        journey : dict
+
+        Returns
+        -------
+        bool
+        """
+        return (
+            str(journey.get("status", "")).upper()
+            in {"NO_SERVICE", "CANCELLED", "CANCELED"}
+            or disruption_summary(journey)["disruption_effect"] == "NO_SERVICE"
+        )
 
     @staticmethod
     def _gc_live_status(*sources: Any) -> dict[str, Any]:
@@ -353,6 +479,14 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         base_schedule) alors que G&C expose ``informationStatus`` (trainStatus,
         delay) et ``actualTime``. Retourne ``{"delay", "status", "cancelled"}``
         à partir de la première source exploitable.
+
+        Parameters
+        ----------
+        sources : Any
+
+        Returns
+        -------
+        dict[str | Any]
         """
         import unicodedata
 
@@ -403,11 +537,19 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         return {"delay": None, "status": None, "cancelled": False}
 
     def _record_gc_live_status(self, journey: dict, *sources: Any) -> None:
-        """Reporte retard / suppression G&C sur le trajet."""
+        """Record live delay or cancellation status on a journey.
+
+        Parameters
+        ----------
+        journey : dict
+        sources : Any
+
+        Returns
+        -------
+        None
+        """
         live = self._gc_live_status(*sources)
-        _LOGGER.debug(
-            "G&C live status for train %s: %s", get_train_num(journey), live
-        )
+        _LOGGER.debug("G&C live status for train %s: %s", get_train_num(journey), live)
         if live["status"]:
             journey["gc_status"] = live["status"]
         if live["cancelled"]:
@@ -417,17 +559,25 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
 
     @staticmethod
     def _apply_gc_delay(journey: dict) -> None:
-        """Décale départ/arrivée du retard G&C quand Navitia n'a que le théorique."""
+        """Décale départ/arrivée du retard G&C quand Navitia n'a que le théorique.
+
+        Parameters
+        ----------
+        journey : dict
+
+        Returns
+        -------
+        None
+        """
         delay = journey.get("gc_delay_minutes")
-        if (
-            not isinstance(delay, int)
-            or delay <= 0
-            or journey.get("_gc_delay_applied")
-        ):
+        if not isinstance(delay, int) or delay <= 0 or journey.get("_gc_delay_applied"):
             return
         section = next(
-            (s for s in journey.get("sections") or []
-             if isinstance(s, dict) and s.get("type") == "public_transport"),
+            (
+                s
+                for s in journey.get("sections") or []
+                if isinstance(s, dict) and s.get("type") == "public_transport"
+            ),
             {},
         )
         departure = parse_datetime(journey.get("departure_date_time"))
@@ -443,21 +593,30 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             journey["arrival_date_time"] = (arrival + shift).strftime(fmt)
         journey["_gc_delay_applied"] = True
 
-
     async def _enrich_journeys(self, journeys: list[dict], station_uic: str) -> None:
-        """Refresh live enrichment and retain last known data for each trip."""
+        """Refresh live enrichment and retain last known data for each trip.
+
+        Parameters
+        ----------
+        journeys : list[dict]
+        station_uic : str
+
+        Returns
+        -------
+        None
+        """
         now = dt_util.now()
         active = []
-    
+
         for journey in journeys:
             key = self._circulation_key(journey, station_uic)
             arrival = parse_datetime(journey.get("arrival_date_time"))
-    
+
             if self._cancelled(journey):
                 if key is not None:
                     self._circulation_cache.pop(key, None)
                 continue
-    
+
             if arrival:
                 known_delay = (
                     (self._circulation_cache.get(key) or {})
@@ -468,43 +627,39 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 )
                 if isinstance(known_delay, int) and known_delay > 0:
                     arrival += timedelta(minutes=known_delay)
-    
+
             if key is not None and arrival:
                 cached = self._circulation_cache.get(key)
-    
+
                 if cached and cached["expires"] <= now:
                     self._circulation_cache.pop(key, None)
-    
+
                 if arrival > now:
-                    self._circulation_cache.setdefault(
-                        key, {"fields": {}}
-                    )["expires"] = arrival + timedelta(hours=1)
-    
+                    self._circulation_cache.setdefault(key, {"fields": {}})[
+                        "expires"
+                    ] = arrival + timedelta(hours=1)
+
             if not arrival or arrival > now:
                 active.append(journey)
-    
+
         try:
             if active:
                 await self._fetch_enrichment(active, station_uic)
         finally:
             for journey in journeys:
                 key = self._circulation_key(journey, station_uic)
-                cached = (
-                    self._circulation_cache.get(key)
-                    if key is not None
-                    else None
-                )
-    
+                cached = self._circulation_cache.get(key) if key is not None else None
+
                 if self._cancelled(journey):
                     if key is not None:
                         self._circulation_cache.pop(key, None)
                     continue
-    
+
                 if not cached:
                     continue
-    
+
                 fields = cached["fields"]
-    
+
                 # Composition is a coherent snapshot: never mix two formations.
                 if journey.get("train_composition"):
                     for field in (
@@ -517,12 +672,14 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     ):
                         fields[field] = journey.get(field)
                 else:
-                    journey.update({
-                        k: v
-                        for k, v in fields.items()
-                        if k.startswith("train_") and k != "train_length"
-                    })
-    
+                    journey.update(
+                        {
+                            k: v
+                            for k, v in fields.items()
+                            if k.startswith("train_") and k != "train_length"
+                        }
+                    )
+
                 for field in (
                     "platform_track",
                     "arrival_platform_track",
@@ -536,13 +693,23 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                         fields[field] = journey[field]
                     elif field in fields:
                         journey[field] = fields[field]
-    
+
             for journey in journeys:
                 if not self._cancelled(journey):
                     self._apply_gc_delay(journey)
 
     async def _fetch_enrichment(self, journeys: list[dict], station_uic: str) -> None:
-        """Fetch boarding platforms and, where available, train compositions."""
+        """Fetch boarding platforms and, where available, train compositions.
+
+        Parameters
+        ----------
+        journeys : list[dict]
+        station_uic : str
+
+        Returns
+        -------
+        None
+        """
         session = async_get_clientsession(self.hass)
         url = (
             "https://www.garesetconnexions.sncf/schedule-table/"
@@ -555,7 +722,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     timetable = await response.json(content_type=None)
                 else:
                     _LOGGER.debug("G&C timetable HTTP %s", response.status)
-        except (ClientError, asyncio.TimeoutError, ValueError) as err:
+        except (TimeoutError, ClientError, ValueError) as err:
             _LOGGER.debug("G&C timetable unavailable: %s", err)
         if not isinstance(timetable, list):
             timetable = []
@@ -578,10 +745,16 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             cached = self._circulation_cache.get(cache_key)
             if cached and cached.get("circulation_id"):
                 saved_id = cached["circulation_id"]
-                if not any(item.get("circulationId") == saved_id for item in candidates):
+                if not any(
+                    item.get("circulationId") == saved_id for item in candidates
+                ):
                     candidates.append({"circulationId": saved_id})
             if not candidates:
-                _LOGGER.debug("G&C no departure match for train %s at station %s", number, station_uic)
+                _LOGGER.debug(
+                    "G&C no departure match for train %s at station %s",
+                    number,
+                    station_uic,
+                )
                 continue
 
             # Timetable items may omit JourneyStop; fetch details before matching.
@@ -605,20 +778,24 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                         async with session.get(
                             course_url,
                             params={"isDeparture": "true"},
-                            headers={"x-environment": "PROD",
-                                     "Origin": "https://green-pebble-049918603.7.azurestaticapps.net"},
+                            headers={
+                                "x-environment": "PROD",
+                                "Origin": "https://green-pebble-049918603.7.azurestaticapps.net",
+                            },
                             timeout=ClientTimeout(total=8),
                         ) as response:
                             if response.status == 200:
                                 payload = await response.json(content_type=None)
                                 details_cache[key] = (
-                                    payload[0] if isinstance(payload, list)
-                                    and payload and isinstance(payload[0], dict)
+                                    payload[0]
+                                    if isinstance(payload, list)
+                                    and payload
+                                    and isinstance(payload[0], dict)
                                     else None
                                 )
                             else:
                                 details_cache[key] = None
-                    except (ClientError, asyncio.TimeoutError, ValueError) as err:
+                    except (TimeoutError, ClientError, ValueError) as err:
                         _LOGGER.debug("G&C course unavailable: %s", err)
                         details_cache[key] = None
 
@@ -632,14 +809,22 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     "G&C raw course detail for train %s: %.6000s", number, detail
                 )
                 if not self._matching_departure(journey, match_source, station_uic):
-                    _LOGGER.debug("G&C time mismatch for train %s at station %s", number, station_uic)
+                    _LOGGER.debug(
+                        "G&C time mismatch for train %s at station %s",
+                        number,
+                        station_uic,
+                    )
                     continue
 
                 if cached is not None:
                     cached["circulation_id"] = circulation_id
                 stop = next(
-                    (s for s in (match_source.get("JourneyStop") or [])
-                     if isinstance(s, dict) and str(s.get("uic", "")).zfill(10) == station_uic),
+                    (
+                        s
+                        for s in (match_source.get("JourneyStop") or [])
+                        if isinstance(s, dict)
+                        and str(s.get("uic", "")).zfill(10) == station_uic
+                    ),
                     None,
                 )
                 platform = (stop or match_source).get("platform") or {}
@@ -663,36 +848,57 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                         # Appel direct (hors boucle principale) : on le déduit de
                         # la destination de la section train.
                         section = next(
-                            (part for part in (journey.get("sections") or [])
-                             if isinstance(part, dict)
-                             and part.get("type") == "public_transport"),
+                            (
+                                part
+                                for part in (journey.get("sections") or [])
+                                if isinstance(part, dict)
+                                and part.get("type") == "public_transport"
+                            ),
                             None,
                         )
                         arrival_uic = get_stop_uic((section or {}).get("to"))
                     arrival_uic = str(arrival_uic).zfill(10) if arrival_uic else None
                     if arrival_uic:
                         arrival_stop = next(
-                            (stop for stop in (detail.get("JourneyStop") or [])
-                             if isinstance(stop, dict)
-                             and str(stop.get("uic", "")).zfill(10) == arrival_uic),
+                            (
+                                stop
+                                for stop in (detail.get("JourneyStop") or [])
+                                if isinstance(stop, dict)
+                                and str(stop.get("uic", "")).zfill(10) == arrival_uic
+                            ),
                             None,
                         )
                         arrival_track = (arrival_stop or {}).get("platform") or {}
-                        if isinstance(arrival_track, dict) and arrival_track.get("track"):
-                            journey["arrival_platform_track"] = str(arrival_track["track"])
+                        if isinstance(arrival_track, dict) and arrival_track.get(
+                            "track"
+                        ):
+                            journey["arrival_platform_track"] = str(
+                                arrival_track["track"]
+                            )
                     composition = detail.get("composition") or {}
-                    elements = composition.get("element") if isinstance(
-                        composition, dict
-                    ) else None
+                    elements = (
+                        composition.get("element")
+                        if isinstance(composition, dict)
+                        else None
+                    )
                     if isinstance(elements, list):
                         journey.update(analyser_composition(elements))
 
                     journey["train_length"] = detail.get("trainLength")
                 break
-    
+
     @staticmethod
     def _normalize_station_name(value: Any) -> str:
-        """Normalize station labels for matching API place search results."""
+        """Normalize station labels for matching API place search results.
+
+        Parameters
+        ----------
+        value : Any
+
+        Returns
+        -------
+        str
+        """
         import unicodedata
 
         text = unicodedata.normalize("NFKD", str(value or ""))
@@ -706,7 +912,17 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
     async def _resolve_station_ids(
         self, departure_name: str, arrival_name: str
     ) -> tuple[str, str] | None:
-        """Resolve saved station names to the current SNCF repository IDs."""
+        """Resolve saved station names to the current SNCF repository IDs.
+
+        Parameters
+        ----------
+        departure_name : str
+        arrival_name : str
+
+        Returns
+        -------
+        tuple[str | str] | None
+        """
         cache_key = (departure_name, arrival_name)
         if cache_key in self._netex_station_ids:
             return self._netex_station_ids[cache_key]
@@ -723,14 +939,16 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
 
             wanted = self._normalize_station_name(station_name)
             candidates = [
-                place for place in places
+                place
+                for place in places
                 if isinstance(place, dict)
                 and isinstance(place.get("id"), str)
                 and place["id"].startswith(("stop_area:", "stop_point:"))
             ]
             exact = next(
                 (
-                    place for place in candidates
+                    place
+                    for place in candidates
                     if self._normalize_station_name(place.get("name")) == wanted
                 ),
                 None,
@@ -751,24 +969,47 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         return result
 
     def _fallback_allowed(self, subentry_id: str) -> bool:
-        """Indique si le repli (horaires théoriques / nouveaux IDs) est permis."""
+        """Indique si le repli (horaires théoriques / nouveaux IDs) est permis.
+
+        Parameters
+        ----------
+        subentry_id : str
+
+        Returns
+        -------
+        bool
+        """
         return time.monotonic() >= self._fallback_retry_at.get(subentry_id, 0.0)
 
     async def _async_fallback_journeys(
         self, entry: Any, departure: str, arrival: str, datetime_str: str
     ) -> tuple[list | None, tuple[str, str] | None]:
-        """Repli : horaires théoriques, puis résolution des nouveaux IDs.
+        """Retry with base schedules and resolve updated station IDs.
 
-        Retourne (trajets, nouveaux_ids). nouveaux_ids n'est renseigné que si
-        les trajets ont été obtenus avec des IDs différents de ceux enregistrés.
+        Return journeys and updated IDs, if the journeys used IDs different
+        from the ones currently stored.
+
+        Parameters
+        ----------
+        entry : Any
+        departure : str
+        arrival : str
+        datetime_str : str
+
+        Returns
+        -------
+        tuple[list | None | tuple[str | str] | None]
         """
         journeys = None
         try:
             journeys = await self.api_client.fetch_journeys(
-                departure, arrival, datetime_str, count=10,
+                departure,
+                arrival,
+                datetime_str,
+                count=10,
                 data_freshness="base_schedule",
             )
-        except (ClientError, asyncio.TimeoutError, RuntimeError) as err:
+        except (TimeoutError, ClientError, RuntimeError) as err:
             _LOGGER.warning("Horaires théoriques indisponibles : %s", err)
         if journeys:
             return journeys, None
@@ -791,45 +1032,59 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         if not new_ids or new_ids == (departure, arrival):
             return journeys, None
 
-        _LOGGER.info(
-            "Nouveaux identifiants SNCF pour '%s' : %s", entry.title, new_ids
-        )
+        _LOGGER.info("Nouveaux identifiants SNCF pour '%s' : %s", entry.title, new_ids)
         try:
             journeys = await self.api_client.fetch_journeys(
                 new_ids[0], new_ids[1], datetime_str, count=10
             )
             if not journeys:
                 journeys = await self.api_client.fetch_journeys(
-                    new_ids[0], new_ids[1], datetime_str,
-                    count=10, data_freshness="base_schedule",
+                    new_ids[0],
+                    new_ids[1],
+                    datetime_str,
+                    count=10,
+                    data_freshness="base_schedule",
                 )
-        except (ClientError, asyncio.TimeoutError, RuntimeError) as err:
+        except (TimeoutError, ClientError, RuntimeError) as err:
             _LOGGER.warning("Échec avec les nouveaux identifiants SNCF : %s", err)
             return None, None
         return journeys, new_ids if journeys else None
 
     def _persist_station_ids(self, subentry: Any, new_ids: tuple[str, str]) -> None:
-        """Enregistre les nouveaux IDs dans la sous-entrée (meilleur effort)."""
+        """Enregistre les nouveaux IDs dans la sous-entrée (meilleur effort).
+
+        Parameters
+        ----------
+        subentry : Any
+        new_ids : tuple[str | str]
+
+        Returns
+        -------
+        None
+        """
         try:
             self.hass.config_entries.async_update_subentry(
                 self.entry,
                 subentry,
                 data={**subentry.data, CONF_FROM: new_ids[0], CONF_TO: new_ids[1]},
             )
-            _LOGGER.info(
-                "Identifiants SNCF mis à jour pour '%s'", subentry.title
-            )
+            _LOGGER.info("Identifiants SNCF mis à jour pour '%s'", subentry.title)
         except Exception as err:  # noqa: BLE001 - ne doit pas casser la mise à jour
             _LOGGER.warning(
                 "Impossible d'enregistrer les nouveaux identifiants : %s", err
             )
 
     async def _async_update_data(self) -> dict[str, Any]:
-        """Récupère les données de l'API SNCF."""
+        """Récupère les données de l'API SNCF.
 
+        Returns
+        -------
+        dict[str | Any]
+        """
         now = dt_util.now()
         self._circulation_cache = {
-            key: value for key, value in self._circulation_cache.items()
+            key: value
+            for key, value in self._circulation_cache.items()
             if value["expires"] > now
         }
 
@@ -884,11 +1139,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     if journeys is not None:
                         break
 
-                except (
-                    ClientError,
-                    asyncio.TimeoutError,
-                    RuntimeError,
-                ) as err:
+                except (TimeoutError, ClientError, RuntimeError) as err:
                     _LOGGER.warning(
                         "Erreur réseau lors de la récupération des trajets "
                         "(tentative %d/%d) : %s",
@@ -947,8 +1198,11 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 if not isinstance(received, dict):
                     continue
                 received_section = next(
-                    (s for s in received.get("sections") or []
-                     if isinstance(s, dict) and s.get("type") == "public_transport"),
+                    (
+                        s
+                        for s in received.get("sections") or []
+                        if isinstance(s, dict) and s.get("type") == "public_transport"
+                    ),
                     {},
                 )
                 _LOGGER.debug(
@@ -999,25 +1253,37 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 for journey in filtered_journeys:
                     sections = journey.get("sections") or []
                     section = next(
-                        (item for item in sections
-                         if isinstance(item, dict)
-                         and item.get("type") == "public_transport"),
+                        (
+                            item
+                            for item in sections
+                            if isinstance(item, dict)
+                            and item.get("type") == "public_transport"
+                        ),
                         None,
                     )
                     if not section:
                         _LOGGER.debug(
                             "G&C: train %s has no public_transport section; section types=%s",
                             get_train_num(journey),
-                            [part.get("type") for part in sections if isinstance(part, dict)],
+                            [
+                                part.get("type")
+                                for part in sections
+                                if isinstance(part, dict)
+                            ],
                         )
                         continue
                     origin = section.get("from") or {}
                     if not isinstance(origin, dict):
-                        _LOGGER.debug("G&C: invalid boarding stop for train %s", get_train_num(journey))
+                        _LOGGER.debug(
+                            "G&C: invalid boarding stop for train %s",
+                            get_train_num(journey),
+                        )
                         continue
                     _LOGGER.debug(
                         "G&C: train %s boarding stop IDs=%s, keys=%s",
-                        get_train_num(journey), stop_identifiers(origin), list(origin),
+                        get_train_num(journey),
+                        stop_identifiers(origin),
+                        list(origin),
                     )
                     uic = await self._async_stop_uic(origin)
                     station_uic = uic.zfill(10) if uic else ""
@@ -1029,11 +1295,13 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     else:
                         _LOGGER.debug(
                             "G&C: no UIC in boarding stop for train %s; origin=%s",
-                            get_train_num(journey), origin.get("id"),
+                            get_train_num(journey),
+                            origin.get("id"),
                         )
                 _LOGGER.debug(
                     "G&C: resolved %d boarding stations from %d journeys",
-                    len(by_station), len(filtered_journeys),
+                    len(by_station),
+                    len(filtered_journeys),
                 )
                 for station_uic, station_journeys in by_station.items():
                     try:
@@ -1041,7 +1309,8 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     except Exception as err:
                         _LOGGER.debug(
                             "G&C enrichment failed for station %s: %s",
-                            station_uic, err,
+                            station_uic,
+                            err,
                         )
 
             trains[subentry_id] = filtered_journeys

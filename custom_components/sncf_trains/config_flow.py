@@ -1,9 +1,10 @@
+"""Config flow for the SNCF trains integration."""
+
 from collections.abc import Mapping
 from typing import Any
-import asyncio
-from aiohttp import ClientError
-import voluptuous as vol
 
+import voluptuous as vol
+from aiohttp import ClientError
 from homeassistant import config_entries
 from homeassistant.config_entries import (
     ConfigEntry,
@@ -25,12 +26,12 @@ from .const import (
     CONF_DEPARTURE_NAME,
     CONF_DEPARTURE_STATION,
     CONF_FROM,
+    CONF_OUTSIDE_INTERVAL,
     CONF_TIME_END,
     CONF_TIME_START,
     CONF_TO,
     CONF_TRAIN_COUNT,
     CONF_UPDATE_INTERVAL,
-    CONF_OUTSIDE_INTERVAL,
     DEFAULT_OUTSIDE_INTERVAL,
     DEFAULT_TIME_END,
     DEFAULT_TIME_START,
@@ -42,12 +43,26 @@ from .helpers import is_station_place, normalize_hhmm, station_label
 
 
 def _time_selector() -> selector.TimeSelector:
-    """Sélecteur d'heure (pas de saisie libre : plus d'erreur de format)."""
+    """Sélecteur d'heure (pas de saisie libre : plus d'erreur de format).
+
+    Returns
+    -------
+    selector.TimeSelector
+    """
     return selector.TimeSelector()
 
 
 def _as_time_input(value: str) -> str:
-    """"HH:MM" -> "HH:MM:SS" attendu par le sélecteur d'heure."""
+    """Convert an HH:MM value to the HH:MM:SS selector format.
+
+    Parameters
+    ----------
+    value : str
+
+    Returns
+    -------
+    str
+    """
     return value if value.count(":") >= 2 else f"{value}:00"
 
 
@@ -58,7 +73,13 @@ class SncfTrainsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     MINOR_VERSION = 2
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None):
-        """Handle the initial step."""
+        """Handle the initial step.
+
+        Parameters
+        ----------
+        user_input : dict[str | Any] | None, optional, default None
+
+        """
         errors = {}
         if user_input is not None:
             session = async_get_clientsession(self.hass)
@@ -86,13 +107,31 @@ class SncfTrainsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_reauth(
         self, entry_data: Mapping[str, Any]
     ) -> config_entries.ConfigFlowResult:
-        """Start a reauthentication flow when the API key is rejected."""
+        """Start a reauthentication flow when the API key is rejected.
+
+        Parameters
+        ----------
+        entry_data : Mapping[str | Any]
+
+        Returns
+        -------
+        config_entries.ConfigFlowResult
+        """
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
-        """Ask for a new API key."""
+        """Ask for a new API key.
+
+        Parameters
+        ----------
+        user_input : dict[str | Any] | None, optional, default None
+
+        Returns
+        -------
+        config_entries.ConfigFlowResult
+        """
         errors: dict[str, str] = {}
 
         if user_input is not None:
@@ -112,11 +151,17 @@ class SncfTrainsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
     async def _validate_api_key(self, api: SncfApiClient):
-        """Check API Key."""
+        """Check API Key.
+
+        Parameters
+        ----------
+        api : SncfApiClient
+
+        """
         try:
             results = await api.search_stations("paris")
             return bool(results)
-        except (ClientError, asyncio.TimeoutError):
+        except (TimeoutError, ClientError):
             return False
 
     @classmethod
@@ -124,7 +169,16 @@ class SncfTrainsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def async_get_supported_subentry_types(
         cls, config_entry: ConfigEntry
     ) -> dict[str, type[ConfigSubentryFlow]]:
-        """Return subentries supported by this integration."""
+        """Return subentries supported by this integration.
+
+        Parameters
+        ----------
+        config_entry : ConfigEntry
+
+        Returns
+        -------
+        dict[str | type[ConfigSubentryFlow]]
+        """
         return {
             "train": TrainSubentryFlowHandler,
         }
@@ -132,7 +186,13 @@ class SncfTrainsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry):
-        """Return options."""
+        """Return options.
+
+        Parameters
+        ----------
+        config_entry : ConfigEntry
+
+        """
         return SncfTrainsOptionsFlowHandler()
 
     async_step_reconfigure = async_step_user
@@ -142,7 +202,13 @@ class SncfTrainsOptionsFlowHandler(OptionsFlow):
     """Options flow."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
-        """Handle the initial options step."""
+        """Handle the initial options step.
+
+        Parameters
+        ----------
+        user_input : dict[str | Any] | None, optional, default None
+
+        """
         if user_input is not None:
             return self.async_create_entry(title="", data=user_input)
 
@@ -183,7 +249,16 @@ class TrainSubentryFlowHandler(ConfigSubentryFlow):
     async def async_step_departure_city(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Handle the departure city step."""
+        """Handle the departure city step.
+
+        Parameters
+        ----------
+        user_input : dict[str | Any] | None, optional, default None
+
+        Returns
+        -------
+        SubentryFlowResult
+        """
         errors = {}
         if user_input is not None:
             self.config_entry = self._get_entry()
@@ -213,7 +288,16 @@ class TrainSubentryFlowHandler(ConfigSubentryFlow):
     async def async_step_departure_station(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Handle the departure station step."""
+        """Handle the departure station step.
+
+        Parameters
+        ----------
+        user_input : dict[str | Any] | None, optional, default None
+
+        Returns
+        -------
+        SubentryFlowResult
+        """
         if user_input is not None:
             self.departure_station = user_input[CONF_DEPARTURE_STATION]
             return await self.async_step_arrival_city()
@@ -228,7 +312,16 @@ class TrainSubentryFlowHandler(ConfigSubentryFlow):
     async def async_step_arrival_city(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Handle the arrival city step."""
+        """Handle the arrival city step.
+
+        Parameters
+        ----------
+        user_input : dict[str | Any] | None, optional, default None
+
+        Returns
+        -------
+        SubentryFlowResult
+        """
         errors = {}
         if user_input is not None:
             self.arrival_city = user_input[CONF_ARRIVAL_CITY]
@@ -251,7 +344,16 @@ class TrainSubentryFlowHandler(ConfigSubentryFlow):
     async def async_step_arrival_station(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Handle the arrival station step."""
+        """Handle the arrival station step.
+
+        Parameters
+        ----------
+        user_input : dict[str | Any] | None, optional, default None
+
+        Returns
+        -------
+        SubentryFlowResult
+        """
         if user_input is not None:
             self.arrival_station = user_input[CONF_ARRIVAL_STATION]
             return await self.async_step_time_range()
@@ -266,7 +368,16 @@ class TrainSubentryFlowHandler(ConfigSubentryFlow):
     async def async_step_time_range(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Handle the time range step."""
+        """Handle the time range step.
+
+        Parameters
+        ----------
+        user_input : dict[str | Any] | None, optional, default None
+
+        Returns
+        -------
+        SubentryFlowResult
+        """
         if user_input is not None:
             dep_name = self.departure_options.get(self.departure_station, {}).get(
                 "name", self.departure_station
@@ -316,7 +427,16 @@ class TrainSubentryFlowHandler(ConfigSubentryFlow):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """User flow to modify an existing entry."""
+        """User flow to modify an existing entry.
+
+        Parameters
+        ----------
+        user_input : dict[str | Any] | None, optional, default None
+
+        Returns
+        -------
+        SubentryFlowResult
+        """
         config_subentry = self._get_reconfigure_subentry()
 
         if user_input is not None:

@@ -19,7 +19,9 @@ from custom_components.sncf_trains.coordinator import SncfUpdateCoordinator
 from custom_components.sncf_trains.helpers import parse_datetime
 
 STATION = "0087686006"
-TIMETABLE_URL = f"https://www.garesetconnexions.sncf/schedule-table/Departures/{STATION}"
+TIMETABLE_URL = (
+    f"https://www.garesetconnexions.sncf/schedule-table/Departures/{STATION}"
+)
 COURSE_URL = "https://live-portal-back.azurewebsites.net/api/course/87686006/circ-1"
 
 
@@ -213,10 +215,10 @@ async def test_leading_zeros_of_train_number_are_ignored(coordinator, aioclient_
     assert journey["platform_track"] == "5"
 
 
-async def test_course_details_add_platforms_and_composition(coordinator, aioclient_mock):
-    aioclient_mock.get(
-        TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")]
-    )
+async def test_course_details_add_platforms_and_composition(
+    coordinator, aioclient_mock
+):
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
     aioclient_mock.get(COURSE_URL, json=[_course_detail()])
     journey = _journey()
 
@@ -234,9 +236,7 @@ async def test_course_details_add_platforms_and_composition(coordinator, aioclie
 
 
 async def test_course_request_is_well_formed(coordinator, aioclient_mock):
-    aioclient_mock.get(
-        TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")]
-    )
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
     aioclient_mock.get(COURSE_URL, json=[_course_detail()])
 
     await coordinator._enrich_journeys([_journey()], STATION)
@@ -251,9 +251,7 @@ async def test_course_request_is_well_formed(coordinator, aioclient_mock):
 async def test_course_is_requested_only_once_per_circulation(
     coordinator, aioclient_mock
 ):
-    aioclient_mock.get(
-        TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")]
-    )
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
     aioclient_mock.get(COURSE_URL, json=[_course_detail()])
     first, second = _journey(), _journey()
 
@@ -266,9 +264,7 @@ async def test_course_is_requested_only_once_per_circulation(
 async def test_timetable_item_is_used_when_course_is_unavailable(
     coordinator, aioclient_mock
 ):
-    aioclient_mock.get(
-        TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")]
-    )
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
     aioclient_mock.get(COURSE_URL, status=404)
     journey = _journey()
 
@@ -280,9 +276,7 @@ async def test_timetable_item_is_used_when_course_is_unavailable(
 
 
 async def test_empty_course_payload_is_ignored(coordinator, aioclient_mock):
-    aioclient_mock.get(
-        TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")]
-    )
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
     aioclient_mock.get(COURSE_URL, json=[])
     journey = _journey()
 
@@ -293,9 +287,7 @@ async def test_empty_course_payload_is_ignored(coordinator, aioclient_mock):
 
 
 async def test_course_network_error_is_ignored(coordinator, aioclient_mock):
-    aioclient_mock.get(
-        TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")]
-    )
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
     aioclient_mock.get(COURSE_URL, exc=TimeoutError())
     journey = _journey()
 
@@ -323,7 +315,9 @@ async def test_second_candidate_is_used_when_the_first_does_not_match(
     aioclient_mock.get(
         TIMETABLE_URL,
         json=[
-            _timetable_item(scheduledTime="2026-11-09T12:00:00", platform={"track": "1"}),
+            _timetable_item(
+                scheduledTime="2026-11-09T12:00:00", platform={"track": "1"}
+            ),
             _timetable_item(platform={"track": "7"}),
         ],
     )
@@ -473,7 +467,11 @@ REAL_DELAYED_ITEM = {
     "trainNumber": "86024",
     "scheduledTime": "2026-11-26T09:17:00+00:00",
     "actualTime": "2026-11-26T09:32:00+00:00",
-    "informationStatus": {"trainStatus": "RETARD", "eventLevel": "Information", "delay": 15},
+    "informationStatus": {
+        "trainStatus": "RETARD",
+        "eventLevel": "Information",
+        "delay": 15,
+    },
     "traffic": {"eventStatus": "RETARD"},
     "statusModification": None,
 }
@@ -540,14 +538,21 @@ def test_apply_gc_delay_keeps_navitia_realtime():
 
 
 def _course_with_cause() -> dict:
-    return {**_course_detail(), "shortTermInformations": [{
-        "value": "Votre train est retardé.  Cause : panne de signalisation.",
-        "category": "PERTURBATION",
-        "contentLanguage": "fr",
-    }]}
+    return {
+        **_course_detail(),
+        "shortTermInformations": [
+            {
+                "value": "Votre train est retardé.  Cause : panne de signalisation.",
+                "category": "PERTURBATION",
+                "contentLanguage": "fr",
+            }
+        ],
+    }
 
 
-async def test_gc_cause_is_kept_when_the_feed_is_unavailable(coordinator, aioclient_mock):
+async def test_gc_cause_is_kept_when_the_feed_is_unavailable(
+    coordinator, aioclient_mock
+):
     aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
     aioclient_mock.get(COURSE_URL, json=[_course_with_cause()])
     journey = _journey()
@@ -562,7 +567,9 @@ async def test_gc_cause_is_kept_when_the_feed_is_unavailable(coordinator, aiocli
     assert refreshed["gc_cause"] == "panne de signalisation"
 
 
-async def test_gc_cause_is_dropped_when_no_longer_published(coordinator, aioclient_mock):
+async def test_gc_cause_is_dropped_when_no_longer_published(
+    coordinator, aioclient_mock
+):
     aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
     aioclient_mock.get(COURSE_URL, json=[_course_with_cause()])
     await coordinator._enrich_journeys([_journey()], STATION)

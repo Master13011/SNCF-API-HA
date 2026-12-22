@@ -24,14 +24,36 @@ _LOGGER = logging.getLogger(__name__)
 
 
 async def async_create_event(self, **kwargs):
+    """Create a calendar event.
+
+    Parameters
+    ----------
+    kwargs
+
+    """
     raise NotImplementedError
 
 
 async def async_delete_event(self, uid: str):
+    """Delete a calendar event.
+
+    Parameters
+    ----------
+    uid : str
+
+    """
     raise NotImplementedError
 
 
 async def async_update_event(self, uid: str, event: CalendarEvent):
+    """Update a calendar event.
+
+    Parameters
+    ----------
+    uid : str
+    event : CalendarEvent
+
+    """
     raise NotImplementedError
 
 
@@ -40,7 +62,18 @@ async def async_setup_entry(
     entry: SncfDataConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the SNCF calendar."""
+    """Set up the SNCF calendar.
+
+    Parameters
+    ----------
+    hass : HomeAssistant
+    entry : SncfDataConfigEntry
+    async_add_entities : AddConfigEntryEntitiesCallback
+
+    Returns
+    -------
+    None
+    """
     coordinator: SncfUpdateCoordinator = entry.runtime_data
 
     async_add_entities(
@@ -73,7 +106,16 @@ class SNCFCalendar(
     _attr_name = "Trains"
 
     def __init__(self, coordinator: SncfUpdateCoordinator) -> None:
-        """Initialize the SNCF calendar."""
+        """Initialize the SNCF calendar.
+
+        Parameters
+        ----------
+        coordinator : SncfUpdateCoordinator
+
+        Returns
+        -------
+        None
+        """
         super().__init__(coordinator)
 
         self._event: MyCalendarEvent | None = None
@@ -92,7 +134,12 @@ class SNCFCalendar(
 
     @property
     def event(self) -> MyCalendarEvent | None:
-        """Return the current or next upcoming event."""
+        """Return the current or next upcoming event.
+
+        Returns
+        -------
+        MyCalendarEvent | None
+        """
         if not self.available:
             return None
 
@@ -100,12 +147,22 @@ class SNCFCalendar(
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        """Handle updated data from the coordinator."""
+        """Handle updated data from the coordinator.
+
+        Returns
+        -------
+        None
+        """
         self._update_event()
         self.async_write_ha_state()
 
     def _update_event(self) -> None:
-        """Compute the current/next event from the coordinator data."""
+        """Compute the current/next event from the coordinator data.
+
+        Returns
+        -------
+        None
+        """
         events = self._fetch_journeys()
 
         if events:
@@ -134,7 +191,18 @@ class SNCFCalendar(
         start_date: datetime,
         end_date: datetime,
     ) -> list[CalendarEvent]:
-        """Return calendar events within a datetime range."""
+        """Return calendar events within a datetime range.
+
+        Parameters
+        ----------
+        _hass : HomeAssistant
+        start_date : datetime
+        end_date : datetime
+
+        Returns
+        -------
+        list[CalendarEvent]
+        """
         if not self.available:
             return []
 
@@ -146,7 +214,18 @@ class SNCFCalendar(
         dep_name: str,
         arr_name: str,
     ) -> tuple[bool, int, str]:
-        """Calculate the delay for a journey."""
+        """Calculate the delay for a journey.
+
+        Parameters
+        ----------
+        journey
+        dep_name : str
+        arr_name : str
+
+        Returns
+        -------
+        tuple[bool | int | str]
+        """
         arr_dt = parse_datetime(journey.get("arrival_date_time", ""))
 
         sections = journey.get("sections", [])
@@ -173,7 +252,16 @@ class SNCFCalendar(
         return delay > 0, delay, summary
 
     def _get_train_number(self, journey) -> int | None:
-        """Return the train number when available."""
+        """Return the train number when available.
+
+        Parameters
+        ----------
+        journey
+
+        Returns
+        -------
+        int | None
+        """
         train_num = get_train_num(journey)
 
         if train_num in (None, ""):
@@ -189,7 +277,12 @@ class SNCFCalendar(
             return None
 
     def _fetch_journeys(self) -> list[MyCalendarEvent]:
-        """Fetch journeys and convert them to calendar events."""
+        """Fetch journeys and convert them to calendar events.
+
+        Returns
+        -------
+        list[MyCalendarEvent]
+        """
         calendar_events: list[MyCalendarEvent] = []
 
         for tid, journeys in self.coordinator.data.items():

@@ -1,3 +1,5 @@
+"""Constants for the SNCF trains integration."""
+
 DOMAIN = "sncf_trains"
 
 CONF_API_KEY = "api_key"

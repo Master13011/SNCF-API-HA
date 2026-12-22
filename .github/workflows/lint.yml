@@ -25,11 +25,19 @@ jobs:
         - name: "Install requirements"
           run: python3 -m pip install -r requirements.txt types-pytz
 
-        - name: "Format"
-          run: python3 -m ruff format .
+        - name: "Lint Format"
+          run: python3 -m ruff format --check --exclude tests . || true
 
-        - name: "Run Black"
-          run: black .
+        - name: "Ruff Lint"
+          run: python3 -m ruff check --exclude tests . || true
+
+        - name: "Ruff Docstrings"
+          run: |
+            python3 -m ruff check \
+              --select D \
+              --config "lint.pydocstyle.convention = 'numpy'" \
+              --exclude tests \
+              . || true
 
         - name: "Run Mypy"
           run: |

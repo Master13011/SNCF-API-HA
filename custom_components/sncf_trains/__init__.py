@@ -1,15 +1,15 @@
 """The SNCF Train integration."""
 
+from logging import getLogger
 from pathlib import Path
 from types import MappingProxyType
-from logging import getLogger
 from typing import Any
 
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
 from homeassistant.core import CoreState, HomeAssistant
-from homeassistant.components.frontend import add_extra_js_url
-from homeassistant.components.http import StaticPathConfig
 from homeassistant.helpers import config_validation as cv
 
 from .const import (
@@ -39,10 +39,29 @@ LOGGER = getLogger(__name__)
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    """Set up SNCF Trains component — register the Lovelace card."""
+    """Set up SNCF Trains component — register the Lovelace card.
+
+    Parameters
+    ----------
+    hass : HomeAssistant
+    config : dict
+
+    Returns
+    -------
+    bool
+    """
 
     async def _setup_frontend(_event: Any = None) -> None:
-        """Inner function to register frontend modules."""
+        """Inner function to register frontend modules.
+
+        Parameters
+        ----------
+        _event : Any, optional, default None
+
+        Returns
+        -------
+        None
+        """
         await hass.http.async_register_static_paths(
             [StaticPathConfig(CARD_URL, str(CARD_FILE), cache_headers=False)]
         )
@@ -63,7 +82,17 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SncfDataConfigEntry) -> bool:
-    """Set up SNCF Train as config entry."""
+    """Set up SNCF Train as config entry.
+
+    Parameters
+    ----------
+    hass : HomeAssistant
+    entry : SncfDataConfigEntry
+
+    Returns
+    -------
+    bool
+    """
     coordinator = SncfUpdateCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
@@ -75,12 +104,32 @@ async def async_setup_entry(hass: HomeAssistant, entry: SncfDataConfigEntry) -> 
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: SncfDataConfigEntry) -> bool:
-    """Unload a config entry."""
+    """Unload a config entry.
+
+    Parameters
+    ----------
+    hass : HomeAssistant
+    entry : SncfDataConfigEntry
+
+    Returns
+    -------
+    bool
+    """
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_reload_entry(hass: HomeAssistant, entry: SncfDataConfigEntry) -> None:
-    """Reload entry if change option."""
+    """Reload entry if change option.
+
+    Parameters
+    ----------
+    hass : HomeAssistant
+    entry : SncfDataConfigEntry
+
+    Returns
+    -------
+    None
+    """
     await hass.config_entries.async_reload(entry.entry_id)
 
 
@@ -93,6 +142,15 @@ async def async_migrate_entry(hass: HomeAssistant, entry: SncfDataConfigEntry) -
 
     The migration is idempotent and always bumps the entry to
     version 1.2 so that it is not executed again at the next startup.
+
+    Parameters
+    ----------
+    hass : HomeAssistant
+    entry : SncfDataConfigEntry
+
+    Returns
+    -------
+    bool
     """
     if entry.version > 1:
         # Entry created by a newer version of the integration.
@@ -106,7 +164,17 @@ async def async_migrate_entry(hass: HomeAssistant, entry: SncfDataConfigEntry) -
             data.setdefault(CONF_API_KEY, options.pop(CONF_API_KEY))
 
         def _pop(key: str, default: Any) -> Any:
-            """Pop a legacy key from options, then data, else use default."""
+            """Pop a legacy key from options, then data, else use default.
+
+            Parameters
+            ----------
+            key : str
+            default : Any
+
+            Returns
+            -------
+            Any
+            """
             if key in options:
                 return options.pop(key)
             return data.pop(key, default)
