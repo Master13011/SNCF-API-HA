@@ -233,7 +233,6 @@ train_lines: 10
 - Elle ne retient que les capteurs de l'appareil dont l'`entity_id` contient `train` et qui ont les attributs `departure_time` et `arrival_time` : ne renommez pas les capteurs « Train N » en supprimant ce mot.
 - Les trains arrivés depuis plus de 30 minutes sont masqués.
 - Le libellé « TER » est affiché pour tous les trains.
-- Les options `animation_duration` et `train_emoji_axial_symmetry` apparaissent dans l'éditeur visuel, mais n'ont pas d'effet dans la version actuelle de la carte.
 
 </details>
 
