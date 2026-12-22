@@ -1302,7 +1302,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 for station_uic, station_journeys in by_station.items():
                     try:
                         await self._enrich_journeys(station_journeys, station_uic)
-                    except Exception:  # noqa: BLE001 - retain base journeys if optional enrichment fails
+                    except Exception:
                         _LOGGER.exception(
                             "G&C enrichment failed for station %s; retaining base journeys",
                             station_uic,
