@@ -17,6 +17,8 @@ from custom_components.sncf_trains.const import (
     CONF_TIME_START,
     CONF_TRAIN_COUNT,
     DOMAIN,
+    MIN_TRAIN_COUNT,
+    MAX_TRAIN_COUNT,
 )
 
 
