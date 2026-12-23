@@ -7,6 +7,8 @@ CONF_UPDATE_INTERVAL = "update_interval"
 CONF_OUTSIDE_INTERVAL = "outside_interval"
 
 MIN_INTERVAL = 1  # minute ; 0 désactiverait le rafraîchissement
+MIN_TRAIN_COUNT = 1
+MAX_TRAIN_COUNT = 10
 DEFAULT_UPDATE_INTERVAL = 2  # minutes
 DEFAULT_OUTSIDE_INTERVAL = 60  # minutes
 DEFAULT_TRAIN_COUNT = 5
