@@ -17,6 +17,8 @@ from custom_components.sncf_trains.sensor import (
     get_transport_section,
 )
 
+from .device_info import device_value
+
 
 def _coordinator(data: dict) -> MagicMock:
     subentry = MagicMock()
@@ -99,7 +101,7 @@ def test_journey_sensor_counts_configured_journeys():
         "update_interval": 2,
         "outside_interval": 60,
     }
-    assert ("sncf_trains", "entry_1") in sensor.device_info["identifiers"]
+    assert ("sncf_trains", "entry_1") in device_value(sensor.device_info, "identifiers")
 
 
 def test_journey_sensor_follows_the_coordinator():
@@ -124,8 +126,10 @@ def test_train_sensor_identity():
 
     assert sensor.name == "Train 2"
     assert sensor.unique_id == "sub1_1"
-    assert sensor.device_info["name"] == "SNCF Angerville → Paris Austerlitz"
-    assert ("sncf_trains", "sub1") in sensor.device_info["identifiers"]
+    assert (
+        device_value(sensor.device_info, "name") == "SNCF Angerville → Paris Austerlitz"
+    )
+    assert ("sncf_trains", "sub1") in device_value(sensor.device_info, "identifiers")
 
 
 def test_train_sensor_state_is_the_scheduled_departure():
@@ -269,9 +273,11 @@ def test_line_sensor_identity():
 
     assert sensor.name == "Tous les trains (ligne)"
     assert sensor.unique_id == "sub1_all_trains_line"
-    assert sensor.device_info["name"] == "SNCF Angerville → Paris Austerlitz"
+    assert (
+        device_value(sensor.device_info, "name") == "SNCF Angerville → Paris Austerlitz"
+    )
     # Same device as the individual train sensors
-    assert ("sncf_trains", "sub1") in sensor.device_info["identifiers"]
+    assert ("sncf_trains", "sub1") in device_value(sensor.device_info, "identifiers")
 
 
 def test_line_sensor_aggregates_all_journeys():

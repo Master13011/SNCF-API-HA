@@ -10,6 +10,8 @@ from custom_components.sncf_trains.const import (
     CONF_TRAIN_COUNT,
 )
 
+from .device_info import device_value
+
 
 def _fmt(moment: datetime) -> str:
     """Format a datetime the way the Navitia API does."""
@@ -62,7 +64,9 @@ def test_calendar_identity():
     calendar = _calendar({})
     assert calendar.unique_id == "calendar_sncf_train_entry_1"
     assert calendar.name == "Trains"
-    assert ("sncf_trains", "entry_1") in calendar.device_info["identifiers"]
+    assert ("sncf_trains", "entry_1") in device_value(
+        calendar.device_info, "identifiers"
+    )
 
 
 def test_calendar_without_journey_has_no_event():
@@ -222,3 +226,24 @@ async def test_get_events_is_empty_while_the_coordinator_is_failing(hass):
         )
         == []
     )
+
+
+def test_delay_read_from_public_transport_section():
+    """A leading crow_fly section does not hide the delay."""
+    journey = {
+        "arrival_date_time": "20261222T091500",
+        "sections": [
+            {"type": "crow_fly"},
+            {
+                "type": "public_transport",
+                "base_arrival_date_time": "20261222T090000",
+            },
+        ],
+    }
+
+    has_delay, delay, summary = SNCFCalendar._async_calculate_delay(
+        None, journey, "A", "B"
+    )
+
+    assert (has_delay, delay) == (True, 15)
+    assert "RETARD (15min)" in summary

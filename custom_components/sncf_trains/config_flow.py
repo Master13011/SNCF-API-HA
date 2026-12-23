@@ -38,6 +38,7 @@ from .const import (
     DEFAULT_TRAIN_COUNT,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
+    MIN_INTERVAL,
 )
 from .helpers import is_station_place, normalize_hhmm, station_label
 
@@ -66,7 +67,7 @@ def _as_time_input(value: str) -> str:
     return value if value.count(":") >= 2 else f"{value}:00"
 
 
-class SncfTrainsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+class SncfTrainsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # pylint: disable=abstract-method
     """Handle a config flow."""
 
     VERSION = 1
@@ -90,28 +91,29 @@ class SncfTrainsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 if self.source == "user":
                     await self.async_set_unique_id("sncf_trains")
                     return self.async_create_entry(title="Trains SNCF", data=user_input)
-                else:
-                    return self.async_update_reload_and_abort(
-                        self._get_reconfigure_entry(), data=user_input
-                    )
+                return self._async_update_credentials(
+                    self._get_reconfigure_entry(),
+                    user_input,
+                    "reconfigure_successful",
+                )
 
-        DATA_SCHEMA = vol.Schema({vol.Required(CONF_API_KEY): str})
+        data_schema = vol.Schema({vol.Required(CONF_API_KEY): str})
         if self.source == "reconfigure":
             entry = self._get_reconfigure_entry()
-            DATA_SCHEMA = self.add_suggested_values_to_schema(DATA_SCHEMA, entry.data)
+            data_schema = self.add_suggested_values_to_schema(data_schema, entry.data)
 
         return self.async_show_form(
-            step_id="user", data_schema=DATA_SCHEMA, errors=errors
+            step_id="user", data_schema=data_schema, errors=errors
         )
 
     async def async_step_reauth(
-        self, entry_data: Mapping[str, Any]
+        self, _entry_data: Mapping[str, Any]
     ) -> config_entries.ConfigFlowResult:
         """Start a reauthentication flow when the API key is rejected.
 
         Parameters
         ----------
-        entry_data : Mapping[str | Any]
+        _entry_data : Mapping[str | Any]
 
         Returns
         -------
@@ -138,9 +140,11 @@ class SncfTrainsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             session = async_get_clientsession(self.hass)
             api = SncfApiClient(session, user_input[CONF_API_KEY])
             if await self._validate_api_key(api):
-                return self.async_update_reload_and_abort(
-                    self._get_reauth_entry(),
-                    data_updates={CONF_API_KEY: user_input[CONF_API_KEY]},
+                entry = self._get_reauth_entry()
+                return self._async_update_credentials(
+                    entry,
+                    {**entry.data, CONF_API_KEY: user_input[CONF_API_KEY]},
+                    "reauth_successful",
                 )
             errors["base"] = "invalid_api_key"
 
@@ -149,6 +153,30 @@ class SncfTrainsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema({vol.Required(CONF_API_KEY): str}),
             errors=errors,
         )
+
+    def _async_update_credentials(
+        self, entry: ConfigEntry, data: dict[str, Any], reason: str
+    ) -> config_entries.ConfigFlowResult:
+        """Save new credentials and reload the entry exactly once.
+
+        A loaded entry has an update listener that already reloads it when its
+        data changes. A reload is only scheduled when the listener will not run
+        (entry not set up, or unchanged data).
+
+        Parameters
+        ----------
+        entry : ConfigEntry
+        data : dict[str | Any]
+        reason : str
+
+        Returns
+        -------
+        config_entries.ConfigFlowResult
+        """
+        changed = self.hass.config_entries.async_update_entry(entry, data=data)
+        if not (changed and entry.update_listeners):
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return self.async_abort(reason=reason)
 
     async def _validate_api_key(self, api: SncfApiClient):
         """Check API Key.
@@ -214,24 +242,24 @@ class SncfTrainsOptionsFlowHandler(OptionsFlow):
 
         entry = self.config_entry
 
-        DATA_SCHEMA = vol.Schema(
+        data_schema = vol.Schema(
             {
                 vol.Required(
                     CONF_UPDATE_INTERVAL,
                     default=entry.options.get(
                         CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL
                     ),
-                ): int,
+                ): vol.All(int, vol.Range(min=MIN_INTERVAL)),
                 vol.Required(
                     CONF_OUTSIDE_INTERVAL,
                     default=entry.options.get(
                         CONF_OUTSIDE_INTERVAL, DEFAULT_OUTSIDE_INTERVAL
                     ),
-                ): int,
+                ): vol.All(int, vol.Range(min=MIN_INTERVAL)),
             }
         )
 
-        return self.async_show_form(step_id="init", data_schema=DATA_SCHEMA)
+        return self.async_show_form(step_id="init", data_schema=data_schema)
 
 
 class TrainSubentryFlowHandler(ConfigSubentryFlow):
@@ -268,7 +296,7 @@ class TrainSubentryFlowHandler(ConfigSubentryFlow):
             self.config_entry = self._get_entry()
             api_key = self.config_entry.options.get(
                 "api_key"
-            ) or self.config_entry.data.get("api_key")
+            ) or self.config_entry.data.get("api_key", "")
             session = async_get_clientsession(self.hass)
             self.api = SncfApiClient(session, api_key)
 
@@ -328,6 +356,7 @@ class TrainSubentryFlowHandler(ConfigSubentryFlow):
         """
         errors = {}
         if user_input is not None:
+            assert self.api is not None  # créé à l'étape de départ
             self.arrival_city = user_input[CONF_ARRIVAL_CITY]
             stations = [
                 s
@@ -383,10 +412,10 @@ class TrainSubentryFlowHandler(ConfigSubentryFlow):
         SubentryFlowResult
         """
         if user_input is not None:
-            dep_name = self.departure_options.get(self.departure_station, {}).get(
+            dep_name = self.departure_options.get(self.departure_station or "", {}).get(
                 "name", self.departure_station
             )
-            arr_name = self.arrival_options.get(self.arrival_station, {}).get(
+            arr_name = self.arrival_options.get(self.arrival_station or "", {}).get(
                 "name", self.arrival_station
             )
             user_input = {
@@ -398,6 +427,7 @@ class TrainSubentryFlowHandler(ConfigSubentryFlow):
             time_end = user_input[CONF_TIME_END]
             unique_id = f"{self.departure_station}_{self.arrival_station}_{time_start}_{time_end}"
 
+            assert self.config_entry is not None
             for subentry in self.config_entry.subentries.values():
                 if unique_id == subentry.unique_id:
                     return self.async_abort(reason="already_configured_as_entry")
@@ -453,10 +483,13 @@ class TrainSubentryFlowHandler(ConfigSubentryFlow):
                 self._get_entry(),
                 config_subentry,
                 data=data,
-                title=f"Trajet: {data[CONF_DEPARTURE_NAME]} → {data[CONF_ARRIVAL_NAME]} ({data[CONF_TIME_START]} - {data[CONF_TIME_END]})",
+                title=(
+                    f"Trajet: {data[CONF_DEPARTURE_NAME]} → {data[CONF_ARRIVAL_NAME]} "
+                    f"({data[CONF_TIME_START]} - {data[CONF_TIME_END]})"
+                ),
             )
 
-        DATA_SCHEMA = vol.Schema(
+        data_schema = vol.Schema(
             {
                 vol.Required(
                     CONF_TIME_START, default=_as_time_input(DEFAULT_TIME_START)
@@ -471,7 +504,7 @@ class TrainSubentryFlowHandler(ConfigSubentryFlow):
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                DATA_SCHEMA,
+                data_schema,
                 {
                     **config_subentry.data,
                     CONF_TIME_START: _as_time_input(

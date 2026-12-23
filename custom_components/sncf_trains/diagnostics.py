@@ -21,14 +21,14 @@ TO_REDACT = {CONF_API_KEY}
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant,
+    _hass: HomeAssistant,
     entry: ConfigEntry,
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry.
 
     Parameters
     ----------
-    hass : HomeAssistant
+    _hass : HomeAssistant
     entry : ConfigEntry
 
     Returns

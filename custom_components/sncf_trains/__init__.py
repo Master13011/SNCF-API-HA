@@ -38,13 +38,13 @@ CARD_FILE = Path(__file__).parent / "www" / "sncf-train-card.js"
 LOGGER = getLogger(__name__)
 
 
-async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+async def async_setup(hass: HomeAssistant, _config: dict) -> bool:
     """Set up SNCF Trains component — register the Lovelace card.
 
     Parameters
     ----------
     hass : HomeAssistant
-    config : dict
+    _config : dict
 
     Returns
     -------

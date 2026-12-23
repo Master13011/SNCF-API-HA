@@ -4,8 +4,8 @@ from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceEntryType
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import SncfDataConfigEntry
@@ -29,17 +29,17 @@ from .helpers import (
 
 
 async def async_setup_entry(
-    hass: HomeAssistant,
+    _hass: HomeAssistant,
     entry: SncfDataConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up SNCF entities from a config entry.
 
     Parameters
     ----------
-    hass : HomeAssistant
+    _hass : HomeAssistant
     entry : SncfDataConfigEntry
-    async_add_entities : AddEntitiesCallback
+    async_add_entities : AddConfigEntryEntitiesCallback
 
     Returns
     -------
@@ -58,7 +58,7 @@ async def async_setup_entry(
         # after a restart). Missing journeys are handled at update time.
         display_count = subentry.data.get(CONF_TRAIN_COUNT, 0)
 
-        sensors = []
+        sensors: list[SensorEntity] = []
 
         # Capteurs individuels pour chaque train
         for idx in range(display_count):
@@ -167,15 +167,15 @@ class SncfJourneySensor(
 
         self._attr_unique_id = f"sncf_trains_{coordinator.entry.entry_id}"
 
-        self._attr_device_info = {
-            "identifiers": {
+        self._attr_device_info = DeviceInfo(
+            identifiers={
                 (DOMAIN, coordinator.entry.entry_id),
             },
-            "name": "SNCF",
-            "manufacturer": "Master13011",
-            "model": "API",
-            "entry_type": DeviceEntryType.SERVICE,
-        }
+            name="SNCF",
+            manufacturer="Master13011",
+            model="API",
+            entry_type=DeviceEntryType.SERVICE,
+        )
 
         self._attr_native_value = len(coordinator.data)
 
@@ -248,15 +248,15 @@ class SncfTrainSensor(
 
         self._attr_unique_id = f"{entry.subentry_id}_{journey_id}"
 
-        self._attr_device_info = {
-            "identifiers": {
+        self._attr_device_info = DeviceInfo(
+            identifiers={
                 (DOMAIN, entry.subentry_id),
             },
-            "name": f"SNCF {dep_name} → {arr_name}",
-            "manufacturer": "Master13011",
-            "model": "API",
-            "entry_type": DeviceEntryType.SERVICE,
-        }
+            name=f"SNCF {dep_name} → {arr_name}",
+            manufacturer="Master13011",
+            model="API",
+            entry_type=DeviceEntryType.SERVICE,
+        )
 
         self._update_from_journeys()
 
@@ -440,15 +440,15 @@ class SncfAllTrainsLineSensor(
 
         self._attr_unique_id = f"{train_id}_all_trains_line"
 
-        self._attr_device_info = {
-            "identifiers": {
+        self._attr_device_info = DeviceInfo(
+            identifiers={
                 (DOMAIN, train_id),
             },
-            "name": f"SNCF {departure_name} → {arrival_name}",
-            "manufacturer": "Master13011",
-            "model": "API",
-            "entry_type": DeviceEntryType.SERVICE,
-        }
+            name=f"SNCF {departure_name} → {arrival_name}",
+            manufacturer="Master13011",
+            model="API",
+            entry_type=DeviceEntryType.SERVICE,
+        )
 
         self._update_state()
 

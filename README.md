@@ -107,12 +107,14 @@ La clé est gratuite, avec une limite de **5 000 requêtes par jour**.
 
 | Réglage | Où | Description | Défaut |
 | --- | --- | --- | --- |
-| `update_interval` | Intégration > **Configurer** | Intervalle de mise à jour **pendant** la plage horaire | 2 min |
-| `outside_interval` | Intégration > **Configurer** | Intervalle **hors** plage horaire | 60 min |
+| `update_interval` | Intégration > **Configurer** | Intervalle de mise à jour **pendant** la plage horaire (minimum 1 min) | 2 min |
+| `outside_interval` | Intégration > **Configurer** | Intervalle **hors** plage horaire (minimum 1 min) | 60 min |
 | `train_count` | Trajet > **Reconfigurer** | Nombre de trains affichés | 5 |
 | `time_start` / `time_end` | Trajet > **Reconfigurer** | Plage horaire de surveillance (ex. `06:00` → `09:00`) | `07:00` → `10:00` |
 
 > 🕑 Le rythme rapide démarre automatiquement **1 h avant** le début de la plage horaire.
+> 🌙 La plage peut passer minuit (ex. `22:00` → `02:00`).
+> ⚠️ Si l'API SNCF ne répond pour aucun trajet, les entités passent à l'état **Indisponible** jusqu'à la prochaine mise à jour réussie.
 > ✅ Aucun redémarrage n'est nécessaire : les modifications sont appliquées dynamiquement.
 
 ## Entités créées

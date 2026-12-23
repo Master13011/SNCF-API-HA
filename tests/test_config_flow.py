@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant import config_entries
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.sncf_trains.const import (
@@ -476,3 +476,17 @@ async def test_options_flow(hass):
         "update_interval": 5,
         "outside_interval": 30,
     }
+
+
+@pytest.mark.parametrize("key", ["update_interval", "outside_interval"])
+async def test_options_reject_interval_below_one(hass, key):
+    """The options form refuses a zero interval."""
+    entry = MockConfigEntry(domain=DOMAIN, data={"api_key": "k"})
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+
+    with pytest.raises(InvalidData):
+        await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {"update_interval": 2, "outside_interval": 60, key: 0},
+        )

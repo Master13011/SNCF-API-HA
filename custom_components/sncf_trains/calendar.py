@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceEntryType
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -19,46 +19,13 @@ from .const import (
 )
 from .coordinator import SncfUpdateCoordinator
 from .helpers import get_train_num, parse_datetime
+from .sensor import get_transport_section
 
 _LOGGER = logging.getLogger(__name__)
 
 
-async def async_create_event(self, **kwargs):
-    """Create a calendar event.
-
-    Parameters
-    ----------
-    kwargs
-
-    """
-    raise NotImplementedError
-
-
-async def async_delete_event(self, uid: str):
-    """Delete a calendar event.
-
-    Parameters
-    ----------
-    uid : str
-
-    """
-    raise NotImplementedError
-
-
-async def async_update_event(self, uid: str, event: CalendarEvent):
-    """Update a calendar event.
-
-    Parameters
-    ----------
-    uid : str
-    event : CalendarEvent
-
-    """
-    raise NotImplementedError
-
-
 async def async_setup_entry(
-    hass: HomeAssistant,
+    _hass: HomeAssistant,
     entry: SncfDataConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
@@ -66,7 +33,7 @@ async def async_setup_entry(
 
     Parameters
     ----------
-    hass : HomeAssistant
+    _hass : HomeAssistant
     entry : SncfDataConfigEntry
     async_add_entities : AddConfigEntryEntitiesCallback
 
@@ -97,7 +64,7 @@ class MyCalendarEvent(CalendarEvent, SNCFEventMixIn):
     """A class to describe a SNCF calendar event."""
 
 
-class SNCFCalendar(
+class SNCFCalendar(  # pylint: disable=abstract-method  # calendrier en lecture seule
     CoordinatorEntity[SncfUpdateCoordinator],
     CalendarEntity,
 ):
@@ -122,13 +89,13 @@ class SNCFCalendar(
 
         self._attr_unique_id = f"calendar_sncf_train_{coordinator.entry.entry_id}"
 
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, coordinator.entry.entry_id)},
-            "name": "SNCF",
-            "manufacturer": "Master13011",
-            "model": "API",
-            "entry_type": DeviceEntryType.SERVICE,
-        }
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, coordinator.entry.entry_id)},
+            name="SNCF",
+            manufacturer="Master13011",
+            model="API",
+            entry_type=DeviceEntryType.SERVICE,
+        )
 
         self._update_event()
 
@@ -170,7 +137,9 @@ class SNCFCalendar(
 
             self._event = min(
                 events,
-                key=lambda event: abs(event.start.replace(tzinfo=None) - now),
+                key=lambda event: abs(
+                    event.departure_date_time.replace(tzinfo=None) - now
+                ),
             )
 
             if self._event:
@@ -206,7 +175,7 @@ class SNCFCalendar(
         if not self.available:
             return []
 
-        return self._fetch_journeys()
+        return list(self._fetch_journeys())
 
     def _async_calculate_delay(
         self,
@@ -228,12 +197,7 @@ class SNCFCalendar(
         """
         arr_dt = parse_datetime(journey.get("arrival_date_time", ""))
 
-        sections = journey.get("sections", [])
-
-        if not isinstance(sections, list) or not sections:
-            section = {}
-        else:
-            section = sections[0]
+        section = get_transport_section(journey)
 
         base_arr_dt = parse_datetime(section.get("base_arrival_date_time", ""))
 
@@ -322,20 +286,11 @@ class SNCFCalendar(
                     )
                     continue
 
-                sections = journey.get("sections", [])
+                section = get_transport_section(journey)
 
-                if not isinstance(sections, list) or not sections:
+                if not section:
                     _LOGGER.debug(
-                        "Journey[%d] ignoré : aucune section",
-                        journey_index,
-                    )
-                    continue
-
-                section = sections[0]
-
-                if not isinstance(section, dict):
-                    _LOGGER.debug(
-                        "Journey[%d] ignoré : première section invalide",
+                        "Journey[%d] ignoré : aucune section exploitable",
                         journey_index,
                     )
                     continue
