@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.sncf_trains.const import (
     CONF_API_KEY,
@@ -206,13 +207,14 @@ async def test_coordinator_api_returns_none(hass):
 
     coordinator.api_client = mock_api
 
-    with patch(
-        "custom_components.sncf_trains.coordinator.dt_util.now",
-        return_value=datetime(2026, 8, 21, 8, 0),
+    with (
+        patch(
+            "custom_components.sncf_trains.coordinator.dt_util.now",
+            return_value=datetime(2026, 8, 21, 8, 0),
+        ),
+        pytest.raises(UpdateFailed),
     ):
-        data = await coordinator._async_update_data()
-
-    assert data == {}
+        await coordinator._async_update_data()
 
     # 3 realtime attempts + 1 theoretical-schedule fallback (no date gate)
     assert mock_api.fetch_journeys.await_count == 4
@@ -236,13 +238,14 @@ async def test_coordinator_api_returns_invalid_data(hass):
 
     coordinator.api_client = mock_api
 
-    with patch(
-        "custom_components.sncf_trains.coordinator.dt_util.now",
-        return_value=datetime(2026, 8, 21, 8, 0),
+    with (
+        patch(
+            "custom_components.sncf_trains.coordinator.dt_util.now",
+            return_value=datetime(2026, 8, 21, 8, 0),
+        ),
+        pytest.raises(UpdateFailed),
     ):
-        data = await coordinator._async_update_data()
-
-    assert data == {}
+        await coordinator._async_update_data()
 
     mock_api.fetch_journeys.assert_awaited_once()
 
@@ -885,3 +888,59 @@ async def test_enrichment_survives_departure_and_refreshes_arrival_track(hass):
         await coordinator._enrich_journeys([cancelled], "0087723197")
         assert not coordinator._circulation_cache
         assert "train_units" not in cancelled
+
+
+@pytest.mark.parametrize(
+    ("now", "start", "end", "expected"),
+    [
+        (datetime(2026, 12, 22, 21, 0), "22:00", "02:00", "20261222T220000"),
+        (datetime(2026, 12, 22, 23, 0), "22:00", "02:00", "20261222T220000"),
+        (datetime(2026, 12, 23, 1, 0), "22:00", "02:00", "20261222T220000"),
+        (datetime(2026, 12, 23, 3, 0), "22:00", "02:00", "20261223T220000"),
+        (datetime(2026, 12, 31, 1, 0), "22:00", "02:00", "20261230T220000"),
+    ],
+)
+def test_build_datetime_param_overnight(hass, now, start, end, expected):
+    """A window crossing midnight targets the current or next departure."""
+    coordinator = SncfUpdateCoordinator(hass, _create_entry())
+
+    with patch(
+        "custom_components.sncf_trains.coordinator.dt_util.now",
+        return_value=now,
+    ):
+        assert coordinator._build_datetime_param(start, end) == expected
+
+
+@pytest.mark.parametrize("value", [0, -5])
+def test_invalid_stored_interval_is_clamped(hass, value):
+    """Old options below one minute do not disable polling."""
+    entry = _create_entry(update_interval=value, outside_interval=value)
+    coordinator = SncfUpdateCoordinator(hass, entry)
+
+    assert coordinator.update_interval_minutes == 1
+    assert coordinator.outside_interval_minutes == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "responses",
+    [[[], []], [[{"nb_transfers": 0}], None, None, None]],
+    ids=["no_train", "partial_failure"],
+)
+async def test_no_update_failed_if_one_trip_answers(hass, responses):
+    """An empty answer or a partial failure is not an update failure."""
+    entry = _create_entry(subentries={"a": _create_subentry(), "b": _create_subentry()})
+    coordinator = SncfUpdateCoordinator(hass, entry)
+    coordinator.api_client = AsyncMock()
+    coordinator.api_client.fetch_journeys = AsyncMock(side_effect=responses)
+
+    with (
+        patch.object(
+            coordinator, "_async_fallback_journeys", return_value=(None, None)
+        ),
+        patch.object(coordinator, "_async_stop_uic", return_value=""),
+        patch("custom_components.sncf_trains.coordinator.asyncio.sleep"),
+    ):
+        data = await coordinator._async_update_data()
+
+    assert "a" in data

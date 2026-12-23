@@ -149,11 +149,11 @@ def analyser_composition(elements: list) -> dict[str, Any]:
     dict[str | Any]
     """
     rames = [
-        element.get("numeroAffectation")
+        rame
         for element in elements
         if isinstance(element, dict)
-        and isinstance(element.get("numeroAffectation"), str)
-        and element["numeroAffectation"]
+        and isinstance(rame := element.get("numeroAffectation"), str)
+        and rame
     ]
     # The feed may repeat one physical trainset once per element: count it once.
     rames_uniques = list(dict.fromkeys(rames))
@@ -163,14 +163,14 @@ def analyser_composition(elements: list) -> dict[str, Any]:
     types = {m["type"] for m in connus}
     complet = len(rames) == len(elements) and len(connus) == len(materiels)
     voitures = (
-        sum(m["voitures"] for m in materiels)
-        if complet and all(m["voitures"] is not None for m in materiels)
+        sum(m["voitures"] for m in connus)
+        if complet and all(m["voitures"] is not None for m in connus)
         else None
     )
     # A locomotive or isolated carriage is not an independently counted trainset.
     trainsets = (
         len(materiels)
-        if complet and all(m["famille"] != "Locomotive" for m in materiels)
+        if complet and all(m["famille"] != "Locomotive" for m in connus)
         else None
     )
     # Identify hauled formations even when the remorqued stock is unknown.

@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import time
+import unicodedata
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -27,6 +28,7 @@ from .const import (
     CONF_UPDATE_INTERVAL,
     DEFAULT_OUTSIDE_INTERVAL,
     DEFAULT_UPDATE_INTERVAL,
+    MIN_INTERVAL,
 )
 from .helpers import (
     disruption_summary,
@@ -59,7 +61,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
 
         """
         self.entry = entry
-        self.api_client = None
+        self.api_client: SncfApiClient = None  # type: ignore[assignment]
         # IDs NeTEx may differ from the legacy Navitia IDs. Cache resolved IDs
         # for this coordinator lifetime; persisted station names remain stable.
         self._netex_station_ids: dict[tuple[str, str], tuple[str, str]] = {}
@@ -71,14 +73,15 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         self._uic_warned: set[str] = set()
         self._circulation_cache: dict[tuple, dict] = {}
 
-        self.update_interval_minutes = entry.options.get(
-            CONF_UPDATE_INTERVAL,
-            DEFAULT_UPDATE_INTERVAL,
+        # Les anciennes options peuvent contenir 0 ou une valeur négative.
+        self.update_interval_minutes = max(
+            MIN_INTERVAL,
+            entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL),
         )
 
-        self.outside_interval_minutes = entry.options.get(
-            CONF_OUTSIDE_INTERVAL,
-            DEFAULT_OUTSIDE_INTERVAL,
+        self.outside_interval_minutes = max(
+            MIN_INTERVAL,
+            entry.options.get(CONF_OUTSIDE_INTERVAL, DEFAULT_OUTSIDE_INTERVAL),
         )
 
         super().__init__(
@@ -231,6 +234,14 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             microsecond=0,
         )
 
+        # Plage qui passe minuit (ex. 22:00 → 02:00).
+        if dt_end <= dt_start:
+            if now <= dt_end:
+                # La plage commencée hier soir est encore en cours.
+                dt_start -= timedelta(days=1)
+            else:
+                dt_end += timedelta(days=1)
+
         if now > dt_end:
             dt_start += timedelta(days=1)
 
@@ -240,7 +251,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         self,
         time_start,
         time_end,
-    ) -> timedelta | None:
+    ) -> timedelta:
         """Ajuste la fréquence selon la plage horaire.
 
         Parameters
@@ -386,8 +397,6 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         -------
         bool
         """
-        from datetime import datetime
-
         sections = journey.get("sections") or []
         section = next(
             (
@@ -412,7 +421,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         gc_time = (stop or item).get("scheduledTime")
         try:
             nav_time = parse_datetime(scheduled)
-            gc_dt = datetime.fromisoformat(gc_time)
+            gc_dt = datetime.fromisoformat(str(gc_time))
             if nav_time is None:
                 return False
             if gc_dt.tzinfo is None:
@@ -488,8 +497,6 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         -------
         dict[str | Any]
         """
-        import unicodedata
-
         for source in sources:
             if not isinstance(source, dict):
                 continue
@@ -738,7 +745,11 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             number = self._train_number(get_train_num(journey))
             candidates = list(by_number.get(number, []))
             cache_key = self._circulation_key(journey, station_uic)
-            cached = self._circulation_cache.get(cache_key)
+            cached = (
+                self._circulation_cache.get(cache_key)
+                if cache_key is not None
+                else None
+            )
             if cached and cached.get("circulation_id"):
                 saved_id = cached["circulation_id"]
                 if not any(
@@ -895,8 +906,6 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         -------
         str
         """
-        import unicodedata
-
         text = unicodedata.normalize("NFKD", str(value or ""))
         return " ".join(
             "".join(char for char in text if not unicodedata.combining(char))
@@ -1155,9 +1164,12 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             # FALLBACK_RETRY_SECONDS pour économiser le quota.
             # ---------------------------------------------------------
             if not journeys and self._fallback_allowed(subentry_id):
-                journeys, new_ids = await self._async_fallback_journeys(
+                fallback, new_ids = await self._async_fallback_journeys(
                     entry, departure, arrival, datetime_str
                 )
+                # Un repli en échec n'efface pas une réponse temps réel vide.
+                if fallback is not None:
+                    journeys = fallback
                 if journeys:
                     _LOGGER.warning(
                         "Trajet '%s' : aucune réponse temps réel, horaires "
@@ -1323,6 +1335,11 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     "Coordinator update interval set to %s minutes",
                     self.update_interval.total_seconds() / 60,
                 )
+
+        # Une liste vide est une réponse valide (aucun train) ; ici, aucun trajet
+        # n'a obtenu de réponse exploitable.
+        if not trains:
+            raise UpdateFailed("Aucune réponse de l'API SNCF pour les trajets")
 
         # Sauvegarde des IDs résolus (déclenche un rechargement de l'intégration).
         for subentry, new_ids in pending_id_updates:

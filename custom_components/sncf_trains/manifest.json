@@ -2,6 +2,7 @@
   "domain": "sncf_trains",
   "name": "SNCF Trains",
   "after_dependencies": ["http"],
+  "categories": ["vehicles_transport.public_transport"],
   "codeowners": [
     "@Master13011"
   ],

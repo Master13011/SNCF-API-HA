@@ -6,6 +6,7 @@ CONF_API_KEY = "api_key"
 CONF_UPDATE_INTERVAL = "update_interval"
 CONF_OUTSIDE_INTERVAL = "outside_interval"
 
+MIN_INTERVAL = 1  # minute ; 0 désactiverait le rafraîchissement
 DEFAULT_UPDATE_INTERVAL = 2  # minutes
 DEFAULT_OUTSIDE_INTERVAL = 60  # minutes
 DEFAULT_TRAIN_COUNT = 5
