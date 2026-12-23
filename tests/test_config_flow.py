@@ -345,6 +345,59 @@ async def test_train_subentry_no_arrival_stations(hass):
     assert result["errors"]["base"] == "no_stations"
 
 
+@pytest.mark.parametrize("train_count", [0, 11])
+async def test_train_subentry_rejects_count_outside_supported_range(hass, train_count):
+    """The displayed count must match the coordinator's ten-journey limit."""
+    entry = MockConfigEntry(
+        version=1,
+        minor_version=2,
+        domain=DOMAIN,
+        title="Trains SNCF",
+        data={CONF_API_KEY: "valid_key"},
+        source=config_entries.SOURCE_USER,
+        unique_id="sncf_trains",
+    )
+    entry.add_to_hass(hass)
+
+    mock_api = AsyncMock()
+    mock_api.search_stations = AsyncMock(
+        side_effect=[
+            [{"id": "stop_area:dep", "name": "Paris Gare de Lyon"}],
+            [{"id": "stop_area:arr", "name": "Lyon Part Dieu"}],
+        ]
+    )
+
+    with patch(
+        "custom_components.sncf_trains.config_flow.SncfApiClient",
+        return_value=mock_api,
+    ):
+        result = await hass.config_entries.subentries.async_init(
+            (entry.entry_id, "train"),
+            context={"source": config_entries.SOURCE_USER},
+        )
+        for step_id, user_input in (
+            ("departure_city", {CONF_DEPARTURE_CITY: "Paris"}),
+            ("departure_station", {CONF_DEPARTURE_STATION: "stop_area:dep"}),
+            ("arrival_city", {CONF_ARRIVAL_CITY: "Lyon"}),
+            ("arrival_station", {CONF_ARRIVAL_STATION: "stop_area:arr"}),
+        ):
+            assert result["step_id"] == step_id
+            result = await hass.config_entries.subentries.async_configure(
+                result["flow_id"], user_input=user_input
+            )
+
+    assert result["step_id"] == "time_range"
+    with pytest.raises(InvalidData):
+        await hass.config_entries.subentries.async_configure(
+            result["flow_id"],
+            user_input={
+                CONF_TIME_START: "07:00",
+                CONF_TIME_END: "10:00",
+                CONF_TRAIN_COUNT: train_count,
+            },
+        )
+
+
 @pytest.mark.asyncio
 async def test_train_subentry_duplicate(hass):
     """Test that an identical train subentry cannot be created twice."""
