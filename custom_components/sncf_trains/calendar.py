@@ -25,7 +25,7 @@ _LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(
-    hass: HomeAssistant,
+    _hass: HomeAssistant,
     entry: SncfDataConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
@@ -33,7 +33,7 @@ async def async_setup_entry(
 
     Parameters
     ----------
-    hass : HomeAssistant
+    _hass : HomeAssistant
     entry : SncfDataConfigEntry
     async_add_entities : AddConfigEntryEntitiesCallback
 
