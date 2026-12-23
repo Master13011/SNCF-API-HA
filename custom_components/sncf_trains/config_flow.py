@@ -49,6 +49,7 @@ TRAIN_COUNT_SCHEMA = vol.All(
     vol.Range(min=MIN_TRAIN_COUNT, max=MAX_TRAIN_COUNT),
 )
 
+
 def _time_selector() -> selector.TimeSelector:
     """Sélecteur d'heure (pas de saisie libre : plus d'erreur de format).
 
