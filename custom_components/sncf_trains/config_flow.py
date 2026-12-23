@@ -38,9 +38,16 @@ from .const import (
     DEFAULT_TRAIN_COUNT,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
+    MAX_TRAIN_COUNT,
     MIN_INTERVAL,
+    MIN_TRAIN_COUNT,
 )
 from .helpers import is_station_place, normalize_hhmm, station_label
+
+TRAIN_COUNT_SCHEMA = vol.All(
+    int,
+    vol.Range(min=MIN_TRAIN_COUNT, max=MAX_TRAIN_COUNT),
+)
 
 
 def _time_selector() -> selector.TimeSelector:
@@ -453,7 +460,9 @@ class TrainSubentryFlowHandler(ConfigSubentryFlow):
                     vol.Required(
                         CONF_TIME_END, default=_as_time_input(DEFAULT_TIME_END)
                     ): _time_selector(),
-                    vol.Required(CONF_TRAIN_COUNT, default=DEFAULT_TRAIN_COUNT): int,
+                    vol.Required(
+                        CONF_TRAIN_COUNT, default=DEFAULT_TRAIN_COUNT
+                    ): TRAIN_COUNT_SCHEMA,
                 }
             ),
         )
@@ -497,7 +506,9 @@ class TrainSubentryFlowHandler(ConfigSubentryFlow):
                 vol.Required(
                     CONF_TIME_END, default=_as_time_input(DEFAULT_TIME_END)
                 ): _time_selector(),
-                vol.Required(CONF_TRAIN_COUNT, default=DEFAULT_TRAIN_COUNT): int,
+                vol.Required(
+                    CONF_TRAIN_COUNT, default=DEFAULT_TRAIN_COUNT
+                ): TRAIN_COUNT_SCHEMA,
             }
         )
 
