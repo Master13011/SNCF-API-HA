@@ -97,7 +97,10 @@ Chaque trajet crée un appareil nommé **SNCF Départ → Arrivée**.
 
 La clé est gratuite, avec une limite de **5 000 requêtes par jour**.
 
-1. Créer un compte, ou se connecter, sur le [portail SNCF](https://www.digital.sncf.com/startup/api).
+1. Créer un compte, sur le [portail SNCF](https://www.digital.sncf.com/startup/api)
+
+Si la page ne s'ouvre pas (elle est en panne depuis fin octobre 2026), écrivez à l'équipe de l'API SNCF, contact.api@sncf.fr.
+
 2. Générer une clé API.
 3. La saisir lors de la configuration.
 
