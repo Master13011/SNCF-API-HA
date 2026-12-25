@@ -9,9 +9,13 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
-from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.core import CoreState, HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.storage import Store
 
+from .alerts import STORAGE_VERSION as ALERTS_VERSION
+from .alerts import TripAlerts
 from .const import (
     CONF_API_KEY,
     CONF_ARRIVAL_NAME,
@@ -27,6 +31,7 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import SncfUpdateCoordinator
+from .quota import STORAGE_VERSION as QUOTA_VERSION
 
 type SncfDataConfigEntry = ConfigEntry[SncfUpdateCoordinator]
 
@@ -94,11 +99,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: SncfDataConfigEntry) -> 
     bool
     """
     coordinator = SncfUpdateCoordinator(hass, entry)
+    # Saved even when the setup fails, so retries do not forget their requests.
+    entry.async_on_unload(coordinator.quota.async_save)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
 
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    alerts = TripAlerts(hass, coordinator)
+    await alerts.async_load()
+
+    @callback
+    def _start_alerts(_hass: HomeAssistant) -> None:
+        # Once started, so that automations are listening to the first alerts.
+        entry.async_on_unload(coordinator.async_add_listener(alerts.process))
+        alerts.process()
+
+    entry.async_on_unload(async_at_started(hass, _start_alerts))
+    entry.async_on_unload(alerts.async_save)
 
     return True
 
@@ -116,6 +135,22 @@ async def async_unload_entry(hass: HomeAssistant, entry: SncfDataConfigEntry) ->
     bool
     """
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: SncfDataConfigEntry) -> None:
+    """Delete the files stored for a removed entry.
+
+    Parameters
+    ----------
+    hass : HomeAssistant
+    entry : SncfDataConfigEntry
+
+    Returns
+    -------
+    None
+    """
+    for name, version in (("quota", QUOTA_VERSION), ("alerts", ALERTS_VERSION)):
+        await Store(hass, version, f"{DOMAIN}.{name}.{entry.entry_id}").async_remove()
 
 
 async def async_reload_entry(hass: HomeAssistant, entry: SncfDataConfigEntry) -> None:

@@ -533,3 +533,83 @@ def normalize_hhmm(value: Any) -> str:
     """
     hour, minute = parse_hhmm(value)
     return f"{hour:02d}:{minute:02d}"
+
+
+_LEGACY_ID = re.compile(r"^stop_(?:area|point):SNCF:([0-9]{8})(?::|$)")
+
+
+def legacy_uic(station_id: Any) -> str | None:
+    """Return the UIC of a station identifier in the former SNCF format.
+
+    Parameters
+    ----------
+    station_id : Any
+
+    Returns
+    -------
+    str | None
+    """
+    match = _LEGACY_ID.match(str(station_id or ""))
+    return match.group(1) if match else None
+
+
+def get_transport_section(journey: dict[str, Any]) -> dict[str, Any]:
+    """Return the public transport section of a journey.
+
+    Parameters
+    ----------
+    journey : dict[str | Any]
+
+    Returns
+    -------
+    dict[str | Any]
+        The first public transport section, else the first section, else empty.
+    """
+    sections = journey.get("sections", [])
+    if not isinstance(sections, list):
+        return {}
+    for section in sections:
+        if isinstance(section, dict) and section.get("type") == "public_transport":
+            return section
+    for section in sections:
+        if isinstance(section, dict):
+            return section
+    return {}
+
+
+def journey_delay_minutes(journey: dict[str, Any]) -> int:
+    """Return the delay at arrival, in minutes.
+
+    Parameters
+    ----------
+    journey : dict[str | Any]
+
+    Returns
+    -------
+    int
+    """
+    arrival = parse_datetime(journey.get("arrival_date_time", ""))
+    planned = parse_datetime(
+        get_transport_section(journey).get("base_arrival_date_time", "")
+    )
+    if not arrival or not planned:
+        return 0
+    return int((arrival - planned).total_seconds() / 60)
+
+
+def is_cancelled(journey: dict[str, Any]) -> bool:
+    """Return whether the journey is cancelled.
+
+    Parameters
+    ----------
+    journey : dict[str | Any]
+
+    Returns
+    -------
+    bool
+    """
+    return (
+        str(journey.get("status", "")).upper()
+        in {"NO_SERVICE", "CANCELLED", "CANCELED"}
+        or disruption_summary(journey)["disruption_effect"] == "NO_SERVICE"
+    )

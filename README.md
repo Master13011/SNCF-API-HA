@@ -114,6 +114,8 @@ Si la page ne s'ouvre pas (elle est en panne depuis fin octobre 2026), écrivez 
 | `outside_interval` | Intégration > **Configurer** | Intervalle **hors** plage horaire (minimum 1 min) | 60 min |
 | `train_count` | Trajet > **Reconfigurer** | Nombre de trains affichés | 5 |
 | `time_start` / `time_end` | Trajet > **Reconfigurer** | Plage horaire de surveillance (ex. `06:00` → `09:00`) | `07:00` → `10:00` |
+| `delay_threshold` | Intégration > **Configurer** | Retard minimal pour déclencher une alerte | 5 min |
+| `daily_quota` | Intégration > **Configurer** | Nombre de requêtes autorisées par 24 h | 5000 |
 
 > 🕑 Le rythme rapide démarre automatiquement **1 h avant** le début de la plage horaire.
 > 🌙 La plage peut passer minuit (ex. `22:00` → `02:00`).
@@ -131,6 +133,8 @@ Les identifiants exacts dépendent de vos gares : vérifiez-les dans **Outils de
 | **Trajets** | nombre de trajets | Capteur global de l'intégration. Attributs : `update_interval` et `outside_interval`. |
 | **Train 1, Train 2…** | heure de départ prévue (`timestamp`) | Un capteur par train et par trajet (autant que le nombre de trains choisi). |
 | **Tous les trains (ligne)** | nombre de trains | Un capteur résumé par trajet : toutes les heures et tous les retards sur une seule ligne. |
+| **Prochain train** | heure de départ réelle (`timestamp`) | Un par trajet : premier train non supprimé et pas encore parti, parmi les trains affichés. Attributs : `train_num`, `scheduled_departure`, `expected_departure`, `expected_arrival`, `delay_minutes`, `has_delay`, `platform`. |
+| **Quota API** | requêtes des dernières 24 h | Sur l'appareil « SNCF ». Attributs : `daily_limit`, `remaining`, `used_percent`, `paused`, `blocked_until`. |
 
 > ⚠️ Un capteur « Train N » correspond à une **position dans la liste** des prochains trains : après une mise à jour, il peut représenter une autre circulation. Utilisez `train_num` pour identifier un train précis.
 
@@ -164,6 +168,39 @@ Les identifiants exacts dépendent de vos gares : vérifiez-les dans **Outils de
 | `departure_uic` / `arrival_uic` | Codes UIC des gares. |
 
 Le capteur **Tous les trains (ligne)** porte `departure_time`, `base_departure_time` et `delay_minutes` (listes séparées par `;`), ainsi que `has_delay` (`true` dès qu'un train est en retard).
+
+## Quota de l'API
+
+L'intégration compte ses requêtes sur 24 heures glissantes. Quand le quota est atteint, ou quand l'API répond `429`, elle n'envoie plus rien : les derniers trains connus restent affichés, puis les mises à jour reprennent seules. Les requêtes faites pendant la configuration d'un trajet ne sont pas comptées.
+
+## Alertes
+
+L'intégration émet l'événement `sncf_trains_alert` pour les trains affichés qui ne sont pas encore partis.
+
+| `type` | Quand |
+| --- | --- |
+| `delay` | Le retard à l'arrivée atteint le seuil. |
+| `delay_changed` | Un retard déjà signalé varie d'au moins 5 minutes. |
+| `cancelled` | Le train est signalé supprimé. |
+| `restored` | Un train supprimé est rétabli. |
+| `on_time` | Un retard signalé repasse sous le seuil. |
+
+Données de l'événement : `type`, `entry_id`, `trip_id`, `device_id`, `trip`, `departure_name`, `arrival_name`, `train_num`, `scheduled_departure`, `departure`, `delay_minutes`, `cause`.
+
+> ⚠️ Une suppression n'est signalée que si l'API SNCF ou Gares & Connexions l'indique. Un train retiré sans mention des réponses de l'API ne déclenche pas d'alerte.
+
+### Blueprint
+
+[![Importer le blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FMaster13011%2FSNCF-API-HA%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fsncf_trains%2Falerte_train.yaml)
+
+Choisissez les trajets, les types d'alerte et vos actions. Exemple d'action :
+
+```yaml
+action: notify.mobile_app_mon_telephone
+data:
+  title: "{{ title }}"
+  message: "{{ message }}"
+```
 
 ## Carte Lovelace
 

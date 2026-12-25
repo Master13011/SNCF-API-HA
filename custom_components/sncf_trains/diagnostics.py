@@ -60,6 +60,13 @@ async def async_get_config_entry_diagnostics(
         }
         return data
 
+    quota = coordinator.quota
+    data["api_quota"] = {
+        "used_24h": quota.used,
+        "daily_limit": quota.limit,
+        "blocked_until": str(quota.blocked_until or ""),
+    }
+
     # -----------------------------------------------------------------
     # Informations générales du coordinator
     # -----------------------------------------------------------------

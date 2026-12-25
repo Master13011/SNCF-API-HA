@@ -1,0 +1,80 @@
+blueprint:
+  name: SNCF - Alerte train (retard, suppression)
+  description: >-
+    Exécute vos actions (notification, lumière, annonce…) quand un train suivi est
+    retardé, supprimé ou revient à la normale. Les variables `title` et `message`
+    sont prêtes à l'emploi dans les actions.
+  domain: automation
+  source_url: https://github.com/Master13011/SNCF-API-HA/blob/main/blueprints/automation/sncf_trains/alerte_train.yaml
+  homeassistant:
+    min_version: 2025.8.0
+  input:
+    trip_devices:
+      name: Trajets
+      description: Laisser vide pour tous les trajets.
+      default: []
+      selector:
+        device:
+          multiple: true
+          filter:
+            - integration: sncf_trains
+    alert_types:
+      name: Types d'alerte
+      default:
+        - delay
+        - delay_changed
+        - cancelled
+        - restored
+        - on_time
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: Retard
+              value: delay
+            - label: Retard qui évolue
+              value: delay_changed
+            - label: Suppression
+              value: cancelled
+            - label: Train rétabli
+              value: restored
+            - label: Retour à l'heure
+              value: on_time
+    actions:
+      name: Actions
+      description: >-
+        Par exemple une notification avec le titre `{{ title }}` et le message
+        `{{ message }}`.
+      selector:
+        action: {}
+
+mode: queued
+max: 20
+
+triggers:
+  - trigger: event
+    event_type: sncf_trains_alert
+
+variables:
+  trip_devices: !input trip_devices
+  alert_types: !input alert_types
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.event.data.type in alert_types
+         and (not trip_devices or trigger.event.data.device_id in trip_devices) }}
+
+actions:
+  - variables:
+      alert: "{{ trigger.event.data }}"
+      title: "🚆 {{ alert.departure_name }} → {{ alert.arrival_name }}"
+      message: >-
+        {% set hour = as_timestamp(alert.scheduled_departure) | timestamp_custom('%H:%M') %}
+        {% set train = 'Train ' ~ alert.train_num ~ ' de ' ~ hour %}
+        {% if alert.type == 'cancelled' %}❌ {{ train }} supprimé
+        {% elif alert.type == 'restored' %}✅ {{ train }} rétabli
+        {% elif alert.type == 'on_time' %}✅ {{ train }} de nouveau à l'heure
+        {% else %}⚠️ {{ train }} : +{{ alert.delay_minutes }} min
+        {% endif %}{% if alert.cause %} ({{ alert.cause }}){% endif %}
+  - sequence: !input actions

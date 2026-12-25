@@ -27,7 +27,13 @@
         "description": "Set updated and outside intervals",
         "data": {
           "update_interval": "Update interval (minutes)",
-          "outside_interval": "Outside interval (minutes)"
+          "outside_interval": "Outside interval (minutes)",
+          "delay_threshold": "Delay threshold for alerts (minutes)",
+          "daily_quota": "API quota per 24 h (requests)"
+        },
+        "data_description": {
+          "delay_threshold": "A shorter delay does not raise an alert.",
+          "daily_quota": "5000 for a free key. Requests stop once it is reached."
         }
       }
     },
@@ -92,6 +98,16 @@
       "abort": {
         "already_configured_as_entry": "Already train is configured",
         "reconfigure_successful": "Re-configuration was successful"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "next_train": {
+        "name": "Next train"
+      },
+      "api_quota": {
+        "name": "API quota"
       }
     }
   }
