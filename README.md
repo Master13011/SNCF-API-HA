@@ -189,18 +189,43 @@ Données de l'événement : `type`, `entry_id`, `trip_id`, `device_id`, `trip`, 
 
 > ⚠️ Une suppression n'est signalée que si l'API SNCF ou Gares & Connexions l'indique. Un train retiré sans mention des réponses de l'API ne déclenche pas d'alerte.
 
-### Blueprint
+### Blueprint : notification sur le téléphone
 
-[![Importer le blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FMaster13011%2FSNCF-API-HA%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fsncf_trains%2Falerte_train.yaml)
+[![Importer](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FMaster13011%2FSNCF-API-HA%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fsncf_trains%2Falerte_train.yaml)
 
-Choisissez les trajets, les types d'alerte et vos actions. Exemple d'action :
+Importez-le, **Créez une automatisation**, choisissez votre téléphone (application Home Assistant Companion) et enregistrez. Le titre et le message sont déjà remplis. Les trajets et les situations à signaler sont facultatifs.
+
+L'automatisation envoie la notification au moment où un train change de situation. **Exécuter** envoie les retards et suppressions des trains affichés, ou rien s'il n'y en a pas. Dans ce cas, la cause n'est pas indiquée et le seuil de retard est celui réglé dans le blueprint.
+
+Pour allumer une lumière ou lancer une autre action, créez votre propre automatisation avec l'événement `sncf_trains_alert`.
+
+### Tester avec un faux retard
+
+Dans **Outils de développement → Événements**, section **Déclencher un événement**, saisissez ce type :
+
+```
+sncf_trains_alert
+```
+
+Puis ces données, et cliquez sur **Déclencher l'événement** :
 
 ```yaml
-action: notify.mobile_app_mon_telephone
-data:
-  title: "{{ title }}"
-  message: "{{ message }}"
+type: delay
+departure_name: Paris
+arrival_name: Lyon
+train_num: "6607"
+scheduled_departure: "2026-12-26T18:30:00+01:00"
+delay_minutes: 12
+cause: Test
 ```
+
+Vous recevez « 🚆 Paris → Lyon » avec « ⚠️ Train 6607 de 18:30 : +12 min (Test) ».
+
+- **Suppression :** remplacez `type: delay` par `type: cancelled`.
+- **Trajets filtrés :** si vous en avez choisi dans l'automatisation, ajoutez `device_id:` suivi de l'identifiant de l'appareil (la fin de l'adresse de sa page).
+- **Situations filtrées :** le `type` doit faire partie de celles cochées.
+
+Vos capteurs ne sont pas modifiés : **Exécuter** n'affichera donc pas ce faux retard.
 
 ## Carte Lovelace
 
