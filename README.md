@@ -6,7 +6,9 @@
 ![Custom Component](https://img.shields.io/badge/Custom%20Component-oui-orange)
 ![Licence](https://img.shields.io/badge/Licence-AGPL--3.0-green)
 
-Intégration Home Assistant qui suit les trains SNCF **entre deux gares**, grâce à l'[API officielle SNCF](https://www.digital.sncf.com/startup/api). Elle expose les prochains départs sous forme de `sensor` et de `calendar`, et fournit une **carte Lovelace** prête à l'emploi.
+Intégration Home Assistant qui suit les trains SNCF **entre deux gares**, grâce à l'[API officielle SNCF](https://www.digital.sncf.com/startup/api). Elle expose les prochains départs sous forme de `sensor` et de `calendar`.
+
+Elle fournit aussi une **carte Lovelace** prête à l'emploi et un `Blueprint` pour les alertes.
 
 ## ✨ En un coup d'œil
 
@@ -15,6 +17,7 @@ Intégration Home Assistant qui suit les trains SNCF **entre deux gares**, grâc
 - 🛤️ **Numéros de voie** de départ et d'arrivée, récupérés auprès de Gares & Connexions quand c'est possible.
 - 🚃 **Composition du train** : nombre de rames, type de matériel, famille, longueur, nombre de voitures, quand l'information existe.
 - 📅 **Calendrier natif** avec les prochains départs, retard indiqué dans le titre des événements.
+- 🚨 **Alerte/Blueprint** : Être alerté en cas de retard
 - 🎨 **Carte Lovelace `sncf-train-card`** : compte à rebours, barre de progression, statut, voies, matériel, cause des perturbations, et navigation par flèches entre vos trajets.
 - 🕰️ **Intervalle adaptatif** : mises à jour fréquentes pendant votre plage horaire, espacées le reste du temps pour économiser le quota de l'API.
 - 🩺 **Diagnostics** intégrés (clé API masquée) et ré-authentification guidée si la clé n'est plus valide.
@@ -32,6 +35,7 @@ Intégration Home Assistant qui suit les trains SNCF **entre deux gares**, grâc
 - [Clé API SNCF](#clé-api-sncf)
 - [Options et réglages](#options-et-réglages)
 - [Entités créées](#entités-créées)
+- [Alerte/Blueprint](#alertes)
 - [Carte Lovelace](#carte-lovelace)
 - [Automatisations](#automatisations)
 - [Aperçus](#aperçus)
@@ -93,11 +97,11 @@ Chaque trajet crée un appareil nommé **SNCF Départ → Arrivée**.
 
 > 💡 Besoin de changer l'horaire ou le nombre de trains d'un trajet ? Sur la fiche du trajet, '...' > **Reconfigurer**.
 
-## Clé API SNCF -> site HS
+## Clé API SNCF
 
 La clé est gratuite, avec une limite de **5 000 requêtes par jour**.
 
-1. Créer un compte, sur le [portail SNCF](https://www.digital.sncf.com/startup/api)
+1. Créer un compte (site HS), sur le [portail SNCF](https://www.digital.sncf.com/startup/api)
 
 Si la page ne s'ouvre pas (elle est en panne depuis fin octobre 2026), écrivez à l'équipe de l'API SNCF, contact.api@sncf.fr.
 
