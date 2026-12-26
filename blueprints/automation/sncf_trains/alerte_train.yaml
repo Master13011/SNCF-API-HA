@@ -1,0 +1,174 @@
+blueprint:
+  name: SNCF - Notification sur le téléphone
+  description: >-
+    Envoie une notification sur votre téléphone quand un train suivi est retardé,
+    supprimé ou revient à la normale.
+
+
+    **Choisissez votre téléphone, c'est tout** : le titre et le message sont déjà
+    remplis.
+
+
+    **Exécuter** envoie la notification pour les trains actuellement en retard ou
+    supprimés. S'il n'y en a aucun, rien n'est envoyé.
+  domain: automation
+  source_url: https://github.com/Master13011/SNCF-API-HA/blob/main/blueprints/automation/sncf_trains/alerte_train.yaml
+  homeassistant:
+    min_version: 2025.8.0
+  input:
+    phone:
+      name: 1. Téléphone (obligatoire)
+      description: >-
+        Appareil avec l'application **Home Assistant Companion**. S'il
+        n'apparaît pas, ouvrez l'application et autorisez les notifications.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    title:
+      name: 2. Titre
+      description: >-
+        Déjà rempli : `{{ title }}` affiche la gare de départ et la gare
+        d'arrivée. Vous pouvez écrire votre propre titre.
+      default: "{{ title }}"
+      selector:
+        text: {}
+    message:
+      name: 3. Message
+      description: >-
+        Déjà rempli : `{{ message }}` affiche le numéro du train, son heure et le
+        retard ou la suppression. Pour écrire le vôtre, vous pouvez utiliser
+        `{{ alert.train_num }}` et `{{ alert.delay_minutes }}`.
+      default: "{{ message }}"
+      selector:
+        text:
+          multiline: true
+    trip_devices:
+      name: Trajets (facultatif)
+      description: Laisser vide pour suivre tous vos trajets.
+      default: []
+      selector:
+        device:
+          multiple: true
+          filter:
+            - integration: sncf_trains
+    alert_types:
+      name: Quand être prévenu (facultatif)
+      description: Toutes les situations sont cochées par défaut.
+      default:
+        - delay
+        - delay_changed
+        - cancelled
+        - restored
+        - on_time
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: Un train est en retard
+              value: delay
+            - label: Le retard change
+              value: delay_changed
+            - label: Un train est supprimé
+              value: cancelled
+            - label: Un train supprimé est rétabli
+              value: restored
+            - label: Un train en retard repasse à l'heure
+              value: on_time
+
+    manual_delay:
+      name: Retard minimal avec « Exécuter » (minutes)
+      description: >-
+        Utilisé seulement quand vous lancez l'automatisation à la main. En
+        automatique, le seuil est celui réglé dans l'intégration SNCF.
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 120
+          unit_of_measurement: min
+
+mode: queued
+max: 20
+
+triggers:
+  - trigger: event
+    event_type: sncf_trains_alert
+
+variables:
+  trip_devices: !input trip_devices
+  alert_types: !input alert_types
+  manual_delay: !input manual_delay
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.event is not defined
+         or (trigger.event.data.type in alert_types
+             and (not trip_devices
+                  or trigger.event.data.device_id in trip_devices)) }}
+
+actions:
+  - variables:
+      # Lancée à la main, l'automatisation n'a pas d'événement : la situation est
+      # lue sur les capteurs des trains, qui ne montrent que les trains affichés.
+      alerts: >-
+        {% if trigger.event is defined %}
+          {{ [trigger.event.data] }}
+        {% else %}
+          {% set found = namespace(alerts=[]) %}
+          {% for entity in integration_entities('sncf_trains') | sort %}
+            {% set train = states[entity].attributes if states[entity] else {} %}
+            {% set device = device_id(entity) %}
+            {% if 'journey_status' in train and train.departure_time
+                  and train.base_departure_time
+                  and (not trip_devices or device in trip_devices) %}
+              {% set departure = as_local(strptime(train.departure_time, '%d/%m/%Y - %H:%M')) %}
+              {% set scheduled = as_local(strptime(train.base_departure_time, '%d/%m/%Y - %H:%M')) %}
+              {% set status = train.journey_status | default('', true) | upper %}
+              {% if status in ['NO_SERVICE', 'CANCELLED', 'CANCELED'] %}
+                {% set kind = 'cancelled' %}
+              {% elif train.delay_minutes | int(0) >= manual_delay %}
+                {% set kind = 'delay' %}
+              {% else %}
+                {% set kind = none %}
+              {% endif %}
+              {% if kind in alert_types and departure >= now().replace(second=0, microsecond=0) %}
+                {% set names = (device_attr(device, 'name') | replace('SNCF ', '', 1)).split(' → ') %}
+                {% set found.alerts = found.alerts + [{
+                     'type': kind,
+                     'departure_name': names[0],
+                     'arrival_name': names[-1],
+                     'train_num': train.train_num,
+                     'scheduled_departure': scheduled.isoformat(),
+                     'delay_minutes': train.delay_minutes,
+                     'cause': none}] %}
+              {% endif %}
+            {% endif %}
+          {% endfor %}
+          {{ found.alerts }}
+        {% endif %}
+  - repeat:
+      for_each: "{{ alerts }}"
+      sequence:
+        - variables:
+            alert: "{{ repeat.item }}"
+            title: >-
+              🚆 {{ alert.departure_name }} → {{ alert.arrival_name }}
+            message: >-
+              {% set hour = as_timestamp(alert.scheduled_departure) | timestamp_custom('%H:%M') %}
+              {% set train = 'Train ' ~ alert.train_num ~ ' de ' ~ hour %}
+              {% if alert.type == 'cancelled' %}❌ {{ train }} supprimé
+              {% elif alert.type == 'restored' %}✅ {{ train }} rétabli
+              {% elif alert.type == 'on_time' %}✅ {{ train }} de nouveau à l'heure
+              {% else %}⚠️ {{ train }} : +{{ alert.delay_minutes }} min
+              {%- endif %}{% if alert.cause %} ({{ alert.cause }}){% endif %}
+        # Un champ vidé reprend le texte automatique.
+        - variables:
+            custom_title: !input title
+            custom_message: !input message
+        - device_id: !input phone
+          domain: mobile_app
+          type: notify
+          title: "{{ custom_title or title }}"
+          message: "{{ custom_message or message }}"

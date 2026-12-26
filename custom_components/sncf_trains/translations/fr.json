@@ -32,7 +32,13 @@
         "description": "Définissez les intervalles de mise à jour.",
         "data": {
           "update_interval": "Intervalle pendant la plage horaire (minutes)",
-          "outside_interval": "Intervalle en dehors de la plage horaire (minutes)"
+          "outside_interval": "Intervalle en dehors de la plage horaire (minutes)",
+          "delay_threshold": "Seuil de retard pour les alertes (minutes)",
+          "daily_quota": "Quota API par 24 h (requêtes)"
+        },
+        "data_description": {
+          "delay_threshold": "Un retard inférieur ne déclenche pas d’alerte.",
+          "daily_quota": "5000 pour une clé gratuite. Les requêtes s’arrêtent quand il est atteint."
         }
       }
     }
@@ -92,6 +98,16 @@
       "abort": {
         "already_configured_as_entry": "Ce trajet est déjà configuré.",
         "reconfigure_successful": "Trajet reconfiguré avec succès"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "next_train": {
+        "name": "Prochain train"
+      },
+      "api_quota": {
+        "name": "Quota API"
       }
     }
   }

@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from . import SncfDataConfigEntry
 from .const import (
@@ -18,10 +19,12 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import SncfUpdateCoordinator
-from .helpers import get_train_num, parse_datetime
-from .sensor import get_transport_section
+from .helpers import get_train_num, get_transport_section, parse_datetime
 
 _LOGGER = logging.getLogger(__name__)
+
+# Data comes from the coordinator: entities never poll on their own.
+PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
@@ -133,13 +136,11 @@ class SNCFCalendar(  # pylint: disable=abstract-method  # calendrier en lecture 
         events = self._fetch_journeys()
 
         if events:
-            now = datetime.now()
+            now = dt_util.now()
 
             self._event = min(
                 events,
-                key=lambda event: abs(
-                    event.departure_date_time.replace(tzinfo=None) - now
-                ),
+                key=lambda event: abs(event.departure_date_time - now),
             )
 
             if self._event:
@@ -175,7 +176,11 @@ class SNCFCalendar(  # pylint: disable=abstract-method  # calendrier en lecture 
         if not self.available:
             return []
 
-        return list(self._fetch_journeys())
+        return [
+            event
+            for event in self._fetch_journeys()
+            if event.start < end_date and event.end > start_date
+        ]
 
     def _async_calculate_delay(
         self,

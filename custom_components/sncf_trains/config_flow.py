@@ -22,6 +22,8 @@ from .const import (
     CONF_ARRIVAL_CITY,
     CONF_ARRIVAL_NAME,
     CONF_ARRIVAL_STATION,
+    CONF_DAILY_QUOTA,
+    CONF_DELAY_THRESHOLD,
     CONF_DEPARTURE_CITY,
     CONF_DEPARTURE_NAME,
     CONF_DEPARTURE_STATION,
@@ -32,6 +34,8 @@ from .const import (
     CONF_TO,
     CONF_TRAIN_COUNT,
     CONF_UPDATE_INTERVAL,
+    DEFAULT_DAILY_QUOTA,
+    DEFAULT_DELAY_THRESHOLD,
     DEFAULT_OUTSIDE_INTERVAL,
     DEFAULT_TIME_END,
     DEFAULT_TIME_START,
@@ -263,6 +267,16 @@ class SncfTrainsOptionsFlowHandler(OptionsFlow):
                         CONF_OUTSIDE_INTERVAL, DEFAULT_OUTSIDE_INTERVAL
                     ),
                 ): vol.All(int, vol.Range(min=MIN_INTERVAL)),
+                vol.Optional(
+                    CONF_DELAY_THRESHOLD,
+                    default=entry.options.get(
+                        CONF_DELAY_THRESHOLD, DEFAULT_DELAY_THRESHOLD
+                    ),
+                ): vol.All(int, vol.Range(min=1)),
+                vol.Optional(
+                    CONF_DAILY_QUOTA,
+                    default=entry.options.get(CONF_DAILY_QUOTA, DEFAULT_DAILY_QUOTA),
+                ): vol.All(int, vol.Range(min=1)),
             }
         )
 

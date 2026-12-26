@@ -1,0 +1,15 @@
+[MESSAGES CONTROL]
+# Alignement sur la configuration pylint de Home Assistant Core
+disable =
+    too-many-ancestors,
+    too-many-instance-attributes,
+    too-many-lines,
+    too-many-locals,
+    too-many-branches,
+    too-many-statements,
+    too-many-return-statements,
+    broad-exception-caught
+
+[BASIC]
+# CONFIG_SCHEMA : nom imposé par Home Assistant
+good-names = i,j,k,_,CONFIG_SCHEMA

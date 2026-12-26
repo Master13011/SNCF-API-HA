@@ -6,7 +6,9 @@
 ![Custom Component](https://img.shields.io/badge/Custom%20Component-oui-orange)
 ![Licence](https://img.shields.io/badge/Licence-AGPL--3.0-green)
 
-Intégration Home Assistant qui suit les trains SNCF **entre deux gares**, grâce à l'[API officielle SNCF](https://www.digital.sncf.com/startup/api). Elle expose les prochains départs sous forme de `sensor` et de `calendar`, et fournit une **carte Lovelace** prête à l'emploi.
+Intégration Home Assistant qui suit les trains SNCF **entre deux gares**, grâce à l'[API officielle SNCF](https://www.digital.sncf.com/startup/api). Elle expose les prochains départs sous forme de `sensor` et de `calendar`.
+
+Elle fournit aussi une **carte Lovelace** prête à l'emploi et un `Blueprint` pour les alertes.
 
 ## ✨ En un coup d'œil
 
@@ -15,6 +17,7 @@ Intégration Home Assistant qui suit les trains SNCF **entre deux gares**, grâc
 - 🛤️ **Numéros de voie** de départ et d'arrivée, récupérés auprès de Gares & Connexions quand c'est possible.
 - 🚃 **Composition du train** : nombre de rames, type de matériel, famille, longueur, nombre de voitures, quand l'information existe.
 - 📅 **Calendrier natif** avec les prochains départs, retard indiqué dans le titre des événements.
+- 🚨 **Alerte/Blueprint** : Être alerté en cas de retard
 - 🎨 **Carte Lovelace `sncf-train-card`** : compte à rebours, barre de progression, statut, voies, matériel, cause des perturbations, et navigation par flèches entre vos trajets.
 - 🕰️ **Intervalle adaptatif** : mises à jour fréquentes pendant votre plage horaire, espacées le reste du temps pour économiser le quota de l'API.
 - 🩺 **Diagnostics** intégrés (clé API masquée) et ré-authentification guidée si la clé n'est plus valide.
@@ -32,6 +35,7 @@ Intégration Home Assistant qui suit les trains SNCF **entre deux gares**, grâc
 - [Clé API SNCF](#clé-api-sncf)
 - [Options et réglages](#options-et-réglages)
 - [Entités créées](#entités-créées)
+- [Alerte/Blueprint](#alertes)
 - [Carte Lovelace](#carte-lovelace)
 - [Automatisations](#automatisations)
 - [Aperçus](#aperçus)
@@ -93,11 +97,11 @@ Chaque trajet crée un appareil nommé **SNCF Départ → Arrivée**.
 
 > 💡 Besoin de changer l'horaire ou le nombre de trains d'un trajet ? Sur la fiche du trajet, '...' > **Reconfigurer**.
 
-## Clé API SNCF -> site HS
+## Clé API SNCF
 
 La clé est gratuite, avec une limite de **5 000 requêtes par jour**.
 
-1. Créer un compte, sur le [portail SNCF](https://www.digital.sncf.com/startup/api)
+1. Créer un compte (site HS), sur le [portail SNCF](https://www.digital.sncf.com/startup/api)
 
 Si la page ne s'ouvre pas (elle est en panne depuis fin octobre 2026), écrivez à l'équipe de l'API SNCF, contact.api@sncf.fr.
 
@@ -114,6 +118,8 @@ Si la page ne s'ouvre pas (elle est en panne depuis fin octobre 2026), écrivez 
 | `outside_interval` | Intégration > **Configurer** | Intervalle **hors** plage horaire (minimum 1 min) | 60 min |
 | `train_count` | Trajet > **Reconfigurer** | Nombre de trains affichés | 5 |
 | `time_start` / `time_end` | Trajet > **Reconfigurer** | Plage horaire de surveillance (ex. `06:00` → `09:00`) | `07:00` → `10:00` |
+| `delay_threshold` | Intégration > **Configurer** | Retard minimal pour déclencher une alerte | 5 min |
+| `daily_quota` | Intégration > **Configurer** | Nombre de requêtes autorisées par 24 h | 5000 |
 
 > 🕑 Le rythme rapide démarre automatiquement **1 h avant** le début de la plage horaire.
 > 🌙 La plage peut passer minuit (ex. `22:00` → `02:00`).
@@ -131,6 +137,8 @@ Les identifiants exacts dépendent de vos gares : vérifiez-les dans **Outils de
 | **Trajets** | nombre de trajets | Capteur global de l'intégration. Attributs : `update_interval` et `outside_interval`. |
 | **Train 1, Train 2…** | heure de départ prévue (`timestamp`) | Un capteur par train et par trajet (autant que le nombre de trains choisi). |
 | **Tous les trains (ligne)** | nombre de trains | Un capteur résumé par trajet : toutes les heures et tous les retards sur une seule ligne. |
+| **Prochain train** | heure de départ réelle (`timestamp`) | Un par trajet : premier train non supprimé et pas encore parti, parmi les trains affichés. Attributs : `train_num`, `scheduled_departure`, `expected_departure`, `expected_arrival`, `delay_minutes`, `has_delay`, `platform`. |
+| **Quota API** | requêtes des dernières 24 h | Sur l'appareil « SNCF ». Attributs : `daily_limit`, `remaining`, `used_percent`, `paused`, `blocked_until`. |
 
 > ⚠️ Un capteur « Train N » correspond à une **position dans la liste** des prochains trains : après une mise à jour, il peut représenter une autre circulation. Utilisez `train_num` pour identifier un train précis.
 
@@ -164,6 +172,64 @@ Les identifiants exacts dépendent de vos gares : vérifiez-les dans **Outils de
 | `departure_uic` / `arrival_uic` | Codes UIC des gares. |
 
 Le capteur **Tous les trains (ligne)** porte `departure_time`, `base_departure_time` et `delay_minutes` (listes séparées par `;`), ainsi que `has_delay` (`true` dès qu'un train est en retard).
+
+## Quota de l'API
+
+L'intégration compte ses requêtes sur 24 heures glissantes. Quand le quota est atteint, ou quand l'API répond `429`, elle n'envoie plus rien : les derniers trains connus restent affichés, puis les mises à jour reprennent seules. Les requêtes faites pendant la configuration d'un trajet ne sont pas comptées.
+
+## Alertes
+
+L'intégration émet l'événement `sncf_trains_alert` pour les trains affichés qui ne sont pas encore partis.
+
+| `type` | Quand |
+| --- | --- |
+| `delay` | Le retard à l'arrivée atteint le seuil. |
+| `delay_changed` | Un retard déjà signalé varie d'au moins 5 minutes. |
+| `cancelled` | Le train est signalé supprimé. |
+| `restored` | Un train supprimé est rétabli. |
+| `on_time` | Un retard signalé repasse sous le seuil. |
+
+Données de l'événement : `type`, `entry_id`, `trip_id`, `device_id`, `trip`, `departure_name`, `arrival_name`, `train_num`, `scheduled_departure`, `departure`, `delay_minutes`, `cause`.
+
+> ⚠️ Une suppression n'est signalée que si l'API SNCF ou Gares & Connexions l'indique. Un train retiré sans mention des réponses de l'API ne déclenche pas d'alerte.
+
+### Blueprint : notification sur le téléphone
+
+[![Importer](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FMaster13011%2FSNCF-API-HA%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fsncf_trains%2Falerte_train.yaml)
+
+Importez-le, **Créez une automatisation**, choisissez votre téléphone (application Home Assistant Companion) et enregistrez. Le titre et le message sont déjà remplis. Les trajets et les situations à signaler sont facultatifs.
+
+L'automatisation envoie la notification au moment où un train change de situation. **Exécuter** envoie les retards et suppressions des trains affichés, ou rien s'il n'y en a pas. Dans ce cas, la cause n'est pas indiquée et le seuil de retard est celui réglé dans le blueprint.
+
+Pour allumer une lumière ou lancer une autre action, créez votre propre automatisation avec l'événement `sncf_trains_alert`.
+
+### Tester avec un faux retard
+
+Dans **Outils de développement → Événements**, section **Déclencher un événement**, saisissez ce type :
+
+```
+sncf_trains_alert
+```
+
+Puis ces données, et cliquez sur **Déclencher l'événement** :
+
+```yaml
+type: delay
+departure_name: Paris
+arrival_name: Lyon
+train_num: "6607"
+scheduled_departure: "2026-12-26T18:30:00+01:00"
+delay_minutes: 12
+cause: Test
+```
+
+Vous recevez « 🚆 Paris → Lyon » avec « ⚠️ Train 6607 de 18:30 : +12 min (Test) ».
+
+- **Suppression :** remplacez `type: delay` par `type: cancelled`.
+- **Trajets filtrés :** si vous en avez choisi dans l'automatisation, ajoutez `device_id:` suivi de l'identifiant de l'appareil (la fin de l'adresse de sa page).
+- **Situations filtrées :** le `type` doit faire partie de celles cochées.
+
+Vos capteurs ne sont pas modifiés : **Exécuter** n'affichera donc pas ce faux retard.
 
 ## Carte Lovelace
 

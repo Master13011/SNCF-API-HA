@@ -12,6 +12,12 @@ MAX_TRAIN_COUNT = 10
 DEFAULT_UPDATE_INTERVAL = 2  # minutes
 DEFAULT_OUTSIDE_INTERVAL = 60  # minutes
 DEFAULT_TRAIN_COUNT = 5
+CONF_DELAY_THRESHOLD = "delay_threshold"
+DEFAULT_DELAY_THRESHOLD = 5  # minutes
+DELAY_CHANGE_STEP = 5  # minutes of variation before a delay is notified again
+CONF_DAILY_QUOTA = "daily_quota"
+DEFAULT_DAILY_QUOTA = 5000  # requests per day of a free SNCF key
+EVENT_ALERT = "sncf_trains_alert"
 DEFAULT_TIME_START = "07:00"
 DEFAULT_TIME_END = "10:00"
 
