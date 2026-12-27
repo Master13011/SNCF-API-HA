@@ -34,16 +34,37 @@ SAVE_DELAY = 10  # seconds
 KEEP_STATE = timedelta(days=1)
 
 
+def departure_delay_minutes(journey: dict[str, Any]) -> int:
+    """Return the delay at departure, in minutes.
+
+    Parameters
+    ----------
+    journey : dict[str | Any]
+
+    Returns
+    -------
+    int
+    """
+    departure = parse_datetime(journey.get("departure_date_time"))
+    planned = parse_datetime(
+        get_transport_section(journey).get("base_departure_date_time")
+    )
+    if not departure or not planned:
+        return 0
+    return int((departure - planned).total_seconds() / 60)
+
+
 def next_alert(
-    state: dict[str, Any], delay: int, cancelled: bool, threshold: int
+    state: dict[str, Any], delays: tuple[int, int], cancelled: bool, threshold: int
 ) -> str | None:
     """Update the state of one train and return the alert it calls for.
 
     Parameters
     ----------
     state : dict[str | Any]
-        ``delay`` last notified (0 when on time) and ``cancelled`` flag.
-    delay : int
+        Delays last notified (``delay`` is 0 when on time) and ``cancelled`` flag.
+    delays : tuple[int | int]
+        Delay at departure and at arrival: either one raises an alert.
     cancelled : bool
     threshold : int
 
@@ -56,23 +77,27 @@ def next_alert(
             return None
         state["cancelled"] = True
         return "cancelled"
+    delay = max(delays)
     notified = state["delay"]
+    # A state saved by a former version holds no detail: nothing has moved yet.
+    previous = state.get("delays") or list(delays)
+    kind = None
     if state["cancelled"]:
         state["cancelled"] = False
-        state["delay"] = delay if delay >= threshold else 0
-        return "restored"
-    if delay >= threshold:
+        kind = "restored"
+    elif delay >= threshold:
         if not notified:
-            state["delay"] = delay
-            return "delay"
-        if abs(delay - notified) >= DELAY_CHANGE_STEP:
-            state["delay"] = delay
-            return "delay_changed"
-        return None
-    if notified:
-        state["delay"] = 0
-        return "on_time"
-    return None
+            kind = "delay"
+        elif any(
+            abs(new - old) >= DELAY_CHANGE_STEP for new, old in zip(delays, previous)
+        ):
+            kind = "delay_changed"
+    elif notified:
+        kind = "on_time"
+    if kind:
+        state["delay"] = delay if delay >= threshold else 0
+        state["delays"] = list(delays)
+    return kind
 
 
 class TripAlerts:
@@ -167,11 +192,13 @@ class TripAlerts:
             "cancelled": False,
             "departure": scheduled.isoformat(),
         }
-        delay = journey_delay_minutes(journey)
+        delays = (departure_delay_minutes(journey), journey_delay_minutes(journey))
+        arrival = parse_datetime(journey.get("arrival_date_time"))
+        planned_arrival = parse_datetime(section.get("base_arrival_date_time"))
         threshold = self.coordinator.entry.options.get(
             CONF_DELAY_THRESHOLD, DEFAULT_DELAY_THRESHOLD
         )
-        kind = next_alert(state, delay, is_cancelled(journey), threshold)
+        kind = next_alert(state, delays, is_cancelled(journey), threshold)
         if kind is None:
             return
         self._state[key] = state
@@ -201,7 +228,13 @@ class TripAlerts:
                 "train_num": number,
                 "scheduled_departure": scheduled.isoformat(),
                 "departure": departure.isoformat(),
-                "delay_minutes": delay,
+                "scheduled_arrival": planned_arrival.isoformat()
+                if planned_arrival
+                else None,
+                "arrival": arrival.isoformat() if arrival else None,
+                "delay_minutes": max(delays),
+                "departure_delay_minutes": delays[0],
+                "arrival_delay_minutes": delays[1],
                 "cause": disruption_summary(journey)["disruption_cause"],
             },
         )
