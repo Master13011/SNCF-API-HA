@@ -183,13 +183,13 @@ L'intégration émet l'événement `sncf_trains_alert` pour les trains affichés
 
 | `type` | Quand |
 | --- | --- |
-| `delay` | Le retard à l'arrivée atteint le seuil. |
+| `delay` | Le retard au départ ou à l'arrivée atteint le seuil. |
 | `delay_changed` | Un retard déjà signalé varie d'au moins 5 minutes. |
 | `cancelled` | Le train est signalé supprimé. |
 | `restored` | Un train supprimé est rétabli. |
 | `on_time` | Un retard signalé repasse sous le seuil. |
 
-Données de l'événement : `type`, `entry_id`, `trip_id`, `device_id`, `trip`, `departure_name`, `arrival_name`, `train_num`, `scheduled_departure`, `departure`, `delay_minutes`, `cause`.
+Données de l'événement : `type`, `entry_id`, `trip_id`, `device_id`, `trip`, `departure_name`, `arrival_name`, `train_num`, `scheduled_departure`, `departure`, `scheduled_arrival`, `arrival`, `delay_minutes` (le plus grand des deux retards), `departure_delay_minutes`, `arrival_delay_minutes`, `cause`.
 
 > ⚠️ Une suppression n'est signalée que si l'API SNCF ou Gares & Connexions l'indique. Un train retiré sans mention des réponses de l'API ne déclenche pas d'alerte.
 
@@ -197,7 +197,22 @@ Données de l'événement : `type`, `entry_id`, `trip_id`, `device_id`, `trip`, 
 
 [![Importer](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FMaster13011%2FSNCF-API-HA%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fsncf_trains%2Falerte_train.yaml)
 
-Importez-le, **Créez une automatisation**, choisissez votre téléphone (application Home Assistant Companion) et enregistrez. Le titre et le message sont déjà remplis. Les trajets et les situations à signaler sont facultatifs.
+Importez-le, **Créez une automatisation**, choisissez votre téléphone (application Home Assistant Companion) et enregistrez. Le titre et le message sont déjà remplis. Les trajets, les trains et les situations à signaler sont facultatifs.
+
+| Sélection | Résultat |
+| --- | --- |
+| Rien | Tous les trains affichés de tous les trajets |
+| Des trajets | Tous les trains affichés de ces trajets |
+| Des trains (capteurs « Train 1 », « Train 2 »…) | Seulement ces places dans la liste |
+| Trajets et trains | Les trajets choisis, plus les trains choisis |
+
+Un seul message par train réunit le départ et l'arrivée, avec la nouvelle heure quand elle change :
+
+```
+⚠️ Train 6607 : retard de 12 min
+Départ : 07:30 → 07:42 (+12 min)
+Arrivée : 09:35 → 09:47 (+12 min)
+```
 
 L'automatisation envoie la notification au moment où un train change de situation. **Exécuter** envoie les retards et suppressions des trains affichés, ou rien s'il n'y en a pas. Dans ce cas, la cause n'est pas indiquée et le seuil de retard est celui réglé dans le blueprint.
 
@@ -219,13 +234,23 @@ departure_name: Paris
 arrival_name: Lyon
 train_num: "6607"
 scheduled_departure: "2026-12-26T18:30:00+01:00"
+departure: "2026-12-26T18:42:00+01:00"
+scheduled_arrival: "2026-12-26T20:35:00+01:00"
+arrival: "2026-12-26T20:35:00+01:00"
 delay_minutes: 12
 cause: Test
 ```
 
-Vous recevez « 🚆 Paris → Lyon » avec « ⚠️ Train 6607 de 18:30 : +12 min (Test) ».
+Vous recevez « 🚆 Paris → Lyon » avec :
+
+```
+⚠️ Train 6607 : retard de 12 min (Test)
+Départ : 18:30 → 18:42 (+12 min)
+Arrivée : 20:35 (à l'heure)
+```
 
 - **Suppression :** remplacez `type: delay` par `type: cancelled`.
+- **Trains filtrés :** si vous avez choisi des trains, mettez dans `train_num` le numéro de l'un d'eux et ajoutez son `device_id`.
 - **Trajets filtrés :** si vous en avez choisi dans l'automatisation, ajoutez `device_id:` suivi de l'identifiant de l'appareil (la fin de l'adresse de sa page).
 - **Situations filtrées :** le `type` doit faire partie de celles cochées.
 
