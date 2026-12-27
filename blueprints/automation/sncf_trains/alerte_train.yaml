@@ -36,8 +36,8 @@ blueprint:
     message:
       name: 3. Message
       description: >-
-        Déjà rempli : `{{ message }}` affiche le numéro du train, son heure et le
-        retard ou la suppression. Pour écrire le vôtre, vous pouvez utiliser
+        Déjà rempli : `{{ message }}` affiche le numéro du train, le retard ou la
+        suppression, puis les heures de départ et d'arrivée. Pour écrire le vôtre, vous pouvez utiliser
         `{{ alert.train_num }}` et `{{ alert.delay_minutes }}`.
       default: "{{ message }}"
       selector:
@@ -45,13 +45,30 @@ blueprint:
           multiline: true
     trip_devices:
       name: Trajets (facultatif)
-      description: Laisser vide pour suivre tous vos trajets.
+      description: >-
+        Suit tous les trains de ces trajets. Si ce champ **et** « Trains » sont
+        vides, tous vos trajets sont suivis.
       default: []
       selector:
         device:
           multiple: true
           filter:
             - integration: sncf_trains
+    train_sensors:
+      name: Trains (facultatif)
+      description: >-
+        Choisissez des capteurs « Train 1 », « Train 2 »… pour ne suivre que
+        ceux-là. Le numéro désigne la **place** dans la liste : « Train 1 » est
+        toujours le prochain affiché. Les trains choisis s'ajoutent aux trajets
+        choisis ci-dessus.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: sncf_trains
+              domain: sensor
+              device_class: timestamp
     alert_types:
       name: Quand être prévenu (facultatif)
       description: Toutes les situations sont cochées par défaut.
@@ -97,16 +114,9 @@ triggers:
 
 variables:
   trip_devices: !input trip_devices
+  train_sensors: !input train_sensors
   alert_types: !input alert_types
   manual_delay: !input manual_delay
-
-conditions:
-  - condition: template
-    value_template: >-
-      {{ trigger.event is not defined
-         or (trigger.event.data.type in alert_types
-             and (not trip_devices
-                  or trigger.event.data.device_id in trip_devices)) }}
 
 actions:
   - variables:
@@ -121,48 +131,105 @@ actions:
             {% set train = states[entity].attributes if states[entity] else {} %}
             {% set device = device_id(entity) %}
             {% if 'journey_status' in train and train.departure_time
-                  and train.base_departure_time
-                  and (not trip_devices or device in trip_devices) %}
+                  and train.base_departure_time %}
               {% set departure = as_local(strptime(train.departure_time, '%d/%m/%Y - %H:%M')) %}
               {% set scheduled = as_local(strptime(train.base_departure_time, '%d/%m/%Y - %H:%M')) %}
               {% set status = train.journey_status | default('', true) | upper %}
+              {% set planned = as_local(strptime(train.base_arrival_time, '%d/%m/%Y - %H:%M'))
+                 if train.base_arrival_time else none %}
+              {% set arrival = as_local(strptime(train.arrival_time, '%d/%m/%Y - %H:%M'))
+                 if train.arrival_time else none %}
+              {% set late = max(train.delay_minutes | int(0),
+                 ((as_timestamp(departure) - as_timestamp(scheduled)) / 60) | int) %}
               {% if status in ['NO_SERVICE', 'CANCELLED', 'CANCELED'] %}
                 {% set kind = 'cancelled' %}
-              {% elif train.delay_minutes | int(0) >= manual_delay %}
+              {% elif late >= manual_delay %}
                 {% set kind = 'delay' %}
               {% else %}
                 {% set kind = none %}
               {% endif %}
-              {% if kind in alert_types and departure >= now().replace(second=0, microsecond=0) %}
+              {% if kind and departure >= now().replace(second=0, microsecond=0) %}
                 {% set names = (device_attr(device, 'name') | replace('SNCF ', '', 1)).split(' → ') %}
                 {% set found.alerts = found.alerts + [{
                      'type': kind,
+                     'device_id': device,
+                     'departure': departure.isoformat(),
                      'departure_name': names[0],
                      'arrival_name': names[-1],
                      'train_num': train.train_num,
                      'scheduled_departure': scheduled.isoformat(),
-                     'delay_minutes': train.delay_minutes,
+                     'scheduled_arrival': planned.isoformat() if planned else none,
+                     'arrival': arrival.isoformat() if arrival else none,
+                     'delay_minutes': late,
                      'cause': none}] %}
               {% endif %}
             {% endif %}
           {% endfor %}
           {{ found.alerts }}
         {% endif %}
+  # Même filtre en automatique et avec « Exécuter » : la situation, puis les
+  # trajets ou les trains choisis.
+  - variables:
+      selected: >-
+        {% set keep = namespace(alerts=[]) %}
+        {% for alert in alerts if alert.type in alert_types %}
+          {% set chosen = namespace(train=false) %}
+          {% for entity in train_sensors %}
+            {% if device_id(entity) == alert.device_id
+                  and state_attr(entity, 'train_num') | string
+                  == alert.train_num | string %}
+              {% set chosen.train = true %}
+            {% endif %}
+          {% endfor %}
+          {% if (not trip_devices and not train_sensors)
+                or alert.device_id in trip_devices or chosen.train %}
+            {% set keep.alerts = keep.alerts + [alert] %}
+          {% endif %}
+        {% endfor %}
+        {{ keep.alerts }}
   - repeat:
-      for_each: "{{ alerts }}"
+      for_each: "{{ selected }}"
       sequence:
         - variables:
             alert: "{{ repeat.item }}"
             title: >-
               🚆 {{ alert.departure_name }} → {{ alert.arrival_name }}
             message: >-
-              {% set hour = as_timestamp(alert.scheduled_departure) | timestamp_custom('%H:%M') %}
-              {% set train = 'Train ' ~ alert.train_num ~ ' de ' ~ hour %}
-              {% if alert.type == 'cancelled' %}❌ {{ train }} supprimé
-              {% elif alert.type == 'restored' %}✅ {{ train }} rétabli
-              {% elif alert.type == 'on_time' %}✅ {{ train }} de nouveau à l'heure
-              {% else %}⚠️ {{ train }} : +{{ alert.delay_minutes }} min
-              {%- endif %}{% if alert.cause %} ({{ alert.cause }}){% endif %}
+              {% set late = alert.type in ['delay', 'delay_changed'] %}
+              {% set dep = as_timestamp(alert.scheduled_departure) | timestamp_custom('%H:%M') %}
+              {% set new_dep = as_timestamp(alert.departure) | timestamp_custom('%H:%M')
+                 if alert.departure is defined else none %}
+              {% set arr = as_timestamp(alert.scheduled_arrival) | timestamp_custom('%H:%M')
+                 if alert.scheduled_arrival is defined and alert.scheduled_arrival else none %}
+              {% set new_arr = as_timestamp(alert.arrival) | timestamp_custom('%H:%M')
+                 if alert.arrival is defined and alert.arrival else none %}
+              {% set train = 'Train ' ~ alert.train_num %}
+              {% if alert.type == 'cancelled' %}
+                {% set first = '❌ ' ~ train ~ ' supprimé' %}
+              {% elif alert.type == 'restored' %}
+                {% set first = '✅ ' ~ train ~ ' rétabli' %}
+              {% elif alert.type == 'on_time' %}
+                {% set first = '✅ ' ~ train ~ ' de nouveau à l\'heure' %}
+              {% else %}
+                {% set first = '⚠️ ' ~ train ~ ' : retard de ' ~ alert.delay_minutes ~ ' min' %}
+              {% endif %}
+              {% if alert.cause %}{% set first = first ~ ' (' ~ alert.cause ~ ')' %}{% endif %}
+              {% set text = namespace(lines=[first]) %}
+              {% for label, planned, real, start, end in [
+                   ('Départ', dep, new_dep, alert.scheduled_departure,
+                    alert.departure | default(none)),
+                   ('Arrivée', arr, new_arr, alert.scheduled_arrival | default(none),
+                    alert.arrival | default(none))] if planned %}
+                {% set line = label ~ ' : ' ~ planned %}
+                {% if alert.type != 'cancelled' and real and real != planned %}
+                  {% set shift = ((as_timestamp(end) - as_timestamp(start)) / 60) | round | int %}
+                  {% set line = line ~ ' → ' ~ real ~ ' (' ~ '%+d' % shift ~ ' min)' %}
+                {% elif late and real %}
+                  {% set line = line ~ ' (à l\'heure)' %}
+                {% endif %}
+                {% set text.lines = text.lines + [line] %}
+              {% endfor %}
+              {{ text.lines | join('\n') }}
         # Un champ vidé reprend le texte automatique.
         - variables:
             custom_title: !input title
