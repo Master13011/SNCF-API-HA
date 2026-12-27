@@ -1,12 +1,19 @@
 """Sensors for trains hours."""
 
+from datetime import datetime, timedelta
 from typing import Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_point_in_time
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from . import SncfDataConfigEntry
 from .const import (
@@ -24,8 +31,14 @@ from .helpers import (
     format_time,
     get_duration,
     get_train_num,
+    get_transport_section,
+    is_cancelled,
+    journey_delay_minutes,
     parse_datetime,
 )
+
+# Data comes from the coordinator: entities never poll on their own.
+PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
@@ -49,7 +62,7 @@ async def async_setup_entry(
 
     # Capteur global "Trajets"
     async_add_entities(
-        [SncfJourneySensor(coordinator)],
+        [SncfJourneySensor(coordinator), SncfQuotaSensor(coordinator)],
     )
 
     for subentry in entry.subentries.values():
@@ -78,6 +91,10 @@ async def async_setup_entry(
             )
         )
 
+        sensors.append(
+            SncfNextTrainSensor(coordinator, subentry.subentry_id, display_count)
+        )
+
         async_add_entities(
             sensors,
             config_subentry_id=subentry.subentry_id,
@@ -86,55 +103,6 @@ async def async_setup_entry(
 
 # -------------------------------------------------------------------------
 # Helpers
-# -------------------------------------------------------------------------
-
-
-def get_transport_section(journey: dict[str, Any]) -> dict[str, Any]:
-    """Return the public transport section of a journey.
-
-    Newer SNCF/Navitia responses can contain several sections for a direct
-    journey, for example:
-
-        crow_fly
-        public_transport
-        crow_fly
-
-    Older responses may contain the public transport section directly as
-    the first section.
-
-    We therefore search explicitly for the public_transport section and
-    fall back to the first section for compatibility.
-
-    Parameters
-    ----------
-    journey : dict[str | Any]
-
-    Returns
-    -------
-    dict[str | Any]
-    """
-    sections = journey.get("sections", [])
-
-    if not isinstance(sections, list):
-        return {}
-
-    for section in sections:
-        if not isinstance(section, dict):
-            continue
-
-        if section.get("type") == "public_transport":
-            return section
-
-    # Compatibility with the previous API format.
-    for section in sections:
-        if isinstance(section, dict):
-            return section
-
-    return {}
-
-
-# -------------------------------------------------------------------------
-# Sensor Classes
 # -------------------------------------------------------------------------
 
 
@@ -317,25 +285,7 @@ class SncfTrainSensor(
         """
         section = get_transport_section(journey)
 
-        arr_dt = parse_datetime(
-            journey.get(
-                "arrival_date_time",
-                "",
-            )
-        )
-
-        base_arr_dt = parse_datetime(
-            section.get(
-                "base_arrival_date_time",
-                "",
-            )
-        )
-
-        delay = (
-            int((arr_dt - base_arr_dt).total_seconds() / 60)
-            if arr_dt and base_arr_dt
-            else 0
-        )
+        delay = journey_delay_minutes(journey)
 
         display_informations = section.get(
             "display_informations",
@@ -487,25 +437,7 @@ class SncfAllTrainsLineSensor(
 
             section = get_transport_section(journey)
 
-            arr_dt = parse_datetime(
-                journey.get(
-                    "arrival_date_time",
-                    "",
-                )
-            )
-
-            base_arr_dt = parse_datetime(
-                section.get(
-                    "base_arrival_date_time",
-                    "",
-                )
-            )
-
-            delay = (
-                int((arr_dt - base_arr_dt).total_seconds() / 60)
-                if arr_dt and base_arr_dt
-                else 0
-            )
+            delay = journey_delay_minutes(journey)
 
             departure_times.append(
                 format_time(
@@ -538,3 +470,207 @@ class SncfAllTrainsLineSensor(
         }
 
         self._attr_native_value = len(journeys)
+
+
+class SncfQuotaSensor(CoordinatorEntity[SncfUpdateCoordinator], SensorEntity):
+    """Requests sent to the SNCF API during the last 24 hours."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "api_quota"
+    _attr_icon = "mdi:counter"
+    _attr_native_unit_of_measurement = "requêtes"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: SncfUpdateCoordinator) -> None:
+        """Initialize the quota sensor on the main device.
+
+        Parameters
+        ----------
+        coordinator : SncfUpdateCoordinator
+        """
+        super().__init__(coordinator)
+        entry_id = coordinator.entry.entry_id
+        self._attr_unique_id = f"{entry_id}_api_quota"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)})
+
+    @property
+    def available(self) -> bool:
+        """Stay available: the counter matters most when updates fail.
+
+        Returns
+        -------
+        bool
+        """
+        return True
+
+    @property
+    def native_value(self) -> int:
+        """Return the number of requests of the last 24 hours.
+
+        Returns
+        -------
+        int
+        """
+        return self.coordinator.quota.used
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the limit and the state of the quota.
+
+        Returns
+        -------
+        dict[str | Any]
+        """
+        quota = self.coordinator.quota
+        blocked = quota.blocked_until
+        return {
+            "daily_limit": quota.limit,
+            "remaining": quota.remaining,
+            "used_percent": round(100 * quota.used / quota.limit, 1),
+            "paused": quota.paused,
+            "blocked_until": blocked.isoformat() if blocked else None,
+        }
+
+
+class SncfNextTrainSensor(CoordinatorEntity[SncfUpdateCoordinator], SensorEntity):
+    """Next train of a trip that has not left yet, among the displayed ones.
+
+    Attribute names differ from those of the train sensors on purpose, so that
+    the dashboard card does not list this train twice.
+    """
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "next_train"
+    _attr_icon = "mdi:train-variant"
+    _attr_attribution = ATTRIBUTION
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(
+        self, coordinator: SncfUpdateCoordinator, trip_id: str, train_count: int
+    ) -> None:
+        """Initialize the next train sensor.
+
+        Parameters
+        ----------
+        coordinator : SncfUpdateCoordinator
+        trip_id : str
+        train_count : int
+            Number of trains displayed for the trip: the search stops there.
+        """
+        super().__init__(coordinator)
+        self.tid = trip_id
+        self._train_count = train_count
+        self._unsub_departure: CALLBACK_TYPE | None = None
+        self._attr_unique_id = f"{trip_id}_next_train"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, trip_id)})
+        self._update_state()
+
+    async def async_added_to_hass(self) -> None:
+        """Arm the refresh at the departure of the current train.
+
+        Returns
+        -------
+        None
+        """
+        await super().async_added_to_hass()
+        self._schedule()
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Cancel the pending refresh.
+
+        Returns
+        -------
+        None
+        """
+        self._cancel()
+        await super().async_will_remove_from_hass()
+
+    @callback
+    def _cancel(self) -> None:
+        """Cancel the pending refresh, if any.
+
+        Returns
+        -------
+        None
+        """
+        if self._unsub_departure:
+            self._unsub_departure()
+            self._unsub_departure = None
+
+    @callback
+    def _schedule(self) -> None:
+        """Move to the following train as soon as this one has left.
+
+        Returns
+        -------
+        None
+        """
+        self._cancel()
+        departure = self._attr_native_value
+        if isinstance(departure, datetime):
+            self._unsub_departure = async_track_point_in_time(
+                self.hass, self._departed, departure + timedelta(seconds=1)
+            )
+
+    @callback
+    def _departed(self, _now: datetime) -> None:
+        """Select the following train between two coordinator refreshes.
+
+        Parameters
+        ----------
+        _now : datetime
+
+        Returns
+        -------
+        None
+        """
+        self._unsub_departure = None
+        self._handle_coordinator_update()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Update the state and arm the next refresh.
+
+        Returns
+        -------
+        None
+        """
+        self._update_state()
+        self._schedule()
+        self.async_write_ha_state()
+
+    def _update_state(self) -> None:
+        """Select the first train, not cancelled, that has not left.
+
+        Returns
+        -------
+        None
+        """
+        now = dt_util.now()
+        journeys = self.coordinator.data.get(self.tid, [])[: self._train_count]
+        upcoming = [
+            (departure, journey)
+            for journey in journeys
+            if (departure := parse_datetime(journey.get("departure_date_time")))
+            and departure >= now
+            and not is_cancelled(journey)
+        ]
+        if not upcoming:
+            self._attr_native_value = None
+            self._attr_extra_state_attributes = {}
+            return
+        departure, journey = min(upcoming, key=lambda item: item[0])
+        section = get_transport_section(journey)
+        delay = journey_delay_minutes(journey)
+        self._attr_native_value = departure
+        self._attr_extra_state_attributes = {
+            "train_num": get_train_num(journey),
+            "scheduled_departure": format_time(
+                section.get("base_departure_date_time", "")
+            ),
+            "expected_departure": format_time(journey.get("departure_date_time", "")),
+            "expected_arrival": format_time(journey.get("arrival_date_time", "")),
+            "delay_minutes": delay,
+            "has_delay": delay > 0,
+            "platform": journey.get("platform_track", "N/A"),
+        }

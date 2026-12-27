@@ -81,7 +81,8 @@ async def test_setup_entry_stores_coordinator_and_forwards_platforms(hass):
     assert entry.runtime_data is coordinator
     forward.assert_awaited_once_with(entry, sncf.PLATFORMS)
     entry.add_update_listener.assert_called_once_with(sncf.async_reload_entry)
-    entry.async_on_unload.assert_called_once()
+    entry.async_on_unload.assert_any_call(entry.add_update_listener.return_value)
+    entry.async_on_unload.assert_any_call(coordinator.quota.async_save)
 
 
 async def test_setup_entry_propagates_first_refresh_failure(hass):

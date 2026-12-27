@@ -19,6 +19,7 @@ from .api import SncfApiClient
 from .const import (
     CONF_API_KEY,
     CONF_ARRIVAL_NAME,
+    CONF_DAILY_QUOTA,
     CONF_DEPARTURE_NAME,
     CONF_FROM,
     CONF_OUTSIDE_INTERVAL,
@@ -26,19 +27,22 @@ from .const import (
     CONF_TIME_START,
     CONF_TO,
     CONF_UPDATE_INTERVAL,
+    DEFAULT_DAILY_QUOTA,
     DEFAULT_OUTSIDE_INTERVAL,
     DEFAULT_UPDATE_INTERVAL,
     MIN_INTERVAL,
 )
 from .helpers import (
-    disruption_summary,
     gc_disruption_info,
     get_stop_uic,
     get_train_num,
+    is_cancelled,
+    legacy_uic,
     parse_datetime,
     parse_hhmm,
     stop_identifiers,
 )
+from .quota import ApiQuota, SncfQuotaError
 from .rolling_stock import analyser_composition
 
 _LOGGER = logging.getLogger(__name__)
@@ -72,6 +76,13 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         self._uic_cache: dict[str, str | None] = {}
         self._uic_warned: set[str] = set()
         self._circulation_cache: dict[tuple, dict] = {}
+        # Trips whose current data carries no real time information.
+        self.unreliable_trips: set[str] = set()
+        self.quota = ApiQuota(
+            hass,
+            getattr(entry, "entry_id", "default"),
+            entry.options.get(CONF_DAILY_QUOTA, DEFAULT_DAILY_QUOTA),
+        )
 
         # Les anciennes options peuvent contenir 0 ou une valeur négative.
         self.update_interval_minutes = max(
@@ -110,7 +121,8 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
 
         try:
             session = async_get_clientsession(self.hass)
-            self.api_client = SncfApiClient(session, api_key)
+            await self.quota.async_load()
+            self.api_client = SncfApiClient(session, api_key, quota=self.quota)
 
         except Exception as err:
             if "401" in str(err) or "403" in str(err):
@@ -123,6 +135,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             raise UpdateFailed(err) from err
 
         await self._async_backfill_station_names()
+        await self._async_migrate_station_ids()
 
     @staticmethod
     def _needs_station_name(name: Any, station_id: str) -> bool:
@@ -202,6 +215,64 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     _LOGGER.warning(
                         "Impossible d'enregistrer les noms de gares : %s", err
                     )
+
+    async def _async_migrate_station_ids(self) -> None:
+        """Convert station identifiers stored in the former SNCF format.
+
+        The UIC code carried by a former identifier finds the current station.
+        Best effort: on failure the old identifier is kept and the next start
+        tries again.
+
+        Returns
+        -------
+        None
+        """
+        if self.api_client is None:
+            return
+
+        for subentry in list(self.entry.subentries.values()):
+            changes: dict[str, str] = {}
+            for key in (CONF_FROM, CONF_TO):
+                station_id = subentry.data.get(key)
+                if not legacy_uic(station_id):
+                    continue
+                try:
+                    new_id = await self.api_client.resolve_legacy_station(
+                        str(station_id)
+                    )
+                except SncfQuotaError:
+                    return
+                if new_id:
+                    changes[key] = new_id
+            if changes:
+                self._save_migrated_stations(subentry, changes)
+
+    def _save_migrated_stations(self, subentry: Any, changes: dict[str, str]) -> None:
+        """Store the new identifiers, and the duplicate detection key with them.
+
+        Parameters
+        ----------
+        subentry : Any
+        changes : dict[str | str]
+
+        Returns
+        -------
+        None
+        """
+        data = {**subentry.data, **changes}
+
+        def _key(values: Any) -> str:
+            return "_".join(
+                str(values.get(k))
+                for k in (CONF_FROM, CONF_TO, CONF_TIME_START, CONF_TIME_END)
+            )
+
+        updates: dict[str, Any] = {"data": data}
+        taken = {other.unique_id for other in self.entry.subentries.values()}
+        if subentry.unique_id == _key(subentry.data) and _key(data) not in taken:
+            updates["unique_id"] = _key(data)
+        self.hass.config_entries.async_update_subentry(self.entry, subentry, **updates)
+        _LOGGER.info("Gares du trajet '%s' converties : %s", subentry.title, changes)
 
     def _build_datetime_param(self, time_start, time_end) -> str:
         """Construit le paramètre datetime pour l'API.
@@ -350,6 +421,8 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     )
                 except ConfigEntryAuthFailed:
                     raise
+                except SncfQuotaError:
+                    return None
                 except Exception as err:  # noqa: BLE001 - meilleur effort
                     _LOGGER.debug("UIC lookup failed for %s: %s", identifier, err)
                     self._uic_cache[identifier] = None
@@ -474,11 +547,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         -------
         bool
         """
-        return (
-            str(journey.get("status", "")).upper()
-            in {"NO_SERVICE", "CANCELLED", "CANCELED"}
-            or disruption_summary(journey)["disruption_effect"] == "NO_SERVICE"
-        )
+        return is_cancelled(journey)
 
     @staticmethod
     def _gc_live_status(*sources: Any) -> dict[str, Any]:
@@ -1033,7 +1102,10 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             )
             return journeys, None
 
-        new_ids = await self._resolve_station_ids(departure_name, arrival_name)
+        try:
+            new_ids = await self._resolve_station_ids(departure_name, arrival_name)
+        except SncfQuotaError:
+            return journeys, None
         if not new_ids or new_ids == (departure, arrival):
             return journeys, None
 
@@ -1093,6 +1165,16 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             if value["expires"] > now
         }
 
+        self.unreliable_trips = set()
+
+        if self.quota.paused:
+            # Keep the last timetables rather than emptying the entities.
+            if self.data:
+                self.unreliable_trips = set(self.data)
+                _LOGGER.debug("Quota API SNCF épuisé, données précédentes gardées")
+                return self.data
+            raise UpdateFailed("Quota API SNCF épuisé")
+
         if not self.entry.subentries:
             _LOGGER.warning("Pas de subentries configurés")
             return {}
@@ -1144,6 +1226,10 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     if journeys is not None:
                         break
 
+                except SncfQuotaError as err:
+                    _LOGGER.warning("%s", err)
+                    break
+
                 except (TimeoutError, ClientError, RuntimeError) as err:
                     _LOGGER.warning(
                         "Erreur réseau lors de la récupération des trajets "
@@ -1163,7 +1249,11 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             # des noms de gares. Un échec complet suspend le repli pendant
             # FALLBACK_RETRY_SECONDS pour économiser le quota.
             # ---------------------------------------------------------
-            if not journeys and self._fallback_allowed(subentry_id):
+            if (
+                not journeys
+                and not self.quota.paused
+                and self._fallback_allowed(subentry_id)
+            ):
                 fallback, new_ids = await self._async_fallback_journeys(
                     entry, departure, arrival, datetime_str
                 )
@@ -1178,6 +1268,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                         entry.title,
                     )
                     self._fallback_retry_at.pop(subentry_id, None)
+                    self.unreliable_trips.add(subentry_id)
                     if new_ids:
                         pending_id_updates.append((entry, new_ids))
                 else:
@@ -1188,6 +1279,12 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             # ---------------------------------------------------------
             # Vérification de la réponse API
             # ---------------------------------------------------------
+            previous = (self.data or {}).get(subentry_id)
+            if journeys is None and self.quota.paused and previous is not None:
+                trains[subentry_id] = previous
+                self.unreliable_trips.add(subentry_id)
+                continue
+
             if journeys is None or not isinstance(journeys, list):
                 _LOGGER.error(
                     "Aucune donnée reçue de l'API SNCF pour le trajet '%s'",

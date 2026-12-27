@@ -99,7 +99,7 @@ pytest -q
 |---|---|
 | Entité | `unique_id`, nom, appareil. |
 | Conversion | Trajet → événement (résumé `Départ → Arrivée`, lieu, uid, numéro de train, horaires) ; trajet en retard signalé dans le résumé (`- RETARD (10min)`) ; uid de repli ; numéro de train non numérique → `None` ; trajets invalides ignorés ; nombre d'événements limité par `train_count` ; sous-entrées inconnues ignorées. |
-| Événement courant | Le plus proche de maintenant, avec ses attributs ; mis à jour à chaque rafraîchissement ; masqué si le coordinateur est en échec ; `async_get_events` renvoie tous les trajets, ou rien en cas d'échec. |
+| Événement courant | Le plus proche de maintenant, avec ses attributs ; mis à jour à chaque rafraîchissement ; masqué si le coordinateur est en échec ; `async_get_events` renvoie les trajets de la période demandée, ou rien en cas d'échec. |
 
 ### `test_diagnostics.py` — diagnostics
 
@@ -110,6 +110,16 @@ pytest -q
 | Détails | Informations de sous-entrée et de trajet (numéro de train, horaires, statut, sections). |
 | Limites | Au plus 10 trajets détaillés, mais tous sont comptés. |
 | Données invalides | Trajets et sections invalides signalés ; sections non listées traitées comme vides ; sous-entrée sans donnée ou avec données invalides ; coordinateur absent (`Coordinator non disponible`). |
+
+### Alertes, quota, prochain train, gares
+
+| Fichier | Ce qui est vérifié |
+|---|---|
+| `test_end_to_end.py` | Intégration complète avec API simulée : trains directs, capteur de quota, pause et `429`, `no_solution`, prochain train, cycle des alertes, absence d'alerte répétée ou théorique. |
+| `test_quota.py` | Fenêtre de 24 h, `Retry-After`, persistance. |
+| `test_station_migration.py` | Conversion des anciens identifiants de gare par code UIC. |
+| `test_blueprint.py` | Le blueprint est chargé par Home Assistant et exécute ses actions. |
+| `test_error_paths.py` | Échecs de l'API, formulaires de clé et reconfiguration d'un trajet. |
 
 ### `test_init.py` — installation et migration
 

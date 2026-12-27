@@ -2,12 +2,15 @@
 
 import base64
 import logging
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
+from typing import Any
 
-from aiohttp import ClientError, ClientSession, ClientTimeout
+from aiohttp import ClientError, ClientResponse, ClientSession, ClientTimeout
 from homeassistant.exceptions import ConfigEntryAuthFailed
 
-from .helpers import attach_disruptions, uic_from_codes
+from .helpers import attach_disruptions, legacy_uic, uic_from_codes
+from .quota import ApiQuota
 
 API_BASE = "https://api.sncf.com"
 _LOGGER = logging.getLogger(__name__)
@@ -31,7 +34,13 @@ def encode_token(api_key: str) -> str:
 class SncfApiClient:
     """Client for SNCF API requests."""
 
-    def __init__(self, session: ClientSession, api_key: str, timeout: int = 10):
+    def __init__(
+        self,
+        session: ClientSession,
+        api_key: str,
+        timeout: int = 10,
+        quota: ApiQuota | None = None,
+    ):
         """Initialize the API client.
 
         Parameters
@@ -39,11 +48,101 @@ class SncfApiClient:
         session : ClientSession
         api_key : str
         timeout : int, optional, default 10
-
+        quota : ApiQuota | None, optional, default None
+            Counter shared by all the requests made with this key.
         """
         self._session = session
         self._token = encode_token(api_key)
         self._timeout = timeout
+        self._quota = quota
+
+    @asynccontextmanager
+    async def _get(self, url: str, **kwargs: Any) -> AsyncIterator[ClientResponse]:
+        """Send a GET request, within the quota when there is one.
+
+        Parameters
+        ----------
+        url : str
+        **kwargs : Any
+
+        Yields
+        ------
+        ClientResponse
+
+        Raises
+        ------
+        SncfQuotaError
+            If the quota does not allow the request
+        """
+        if self._quota:
+            self._quota.acquire()
+        async with self._session.get(url, **kwargs) as resp:
+            if resp.status == 429 and self._quota:
+                self._quota.block(resp.headers.get("Retry-After"))
+            yield resp
+
+    @staticmethod
+    async def _is_no_solution(resp: ClientResponse) -> bool:
+        """Return whether an error answer means that no journey exists.
+
+        Parameters
+        ----------
+        resp : ClientResponse
+
+        Returns
+        -------
+        bool
+        """
+        try:
+            payload = await resp.json(content_type=None)
+        except (ClientError, ValueError):
+            return False
+        error = payload.get("error") if isinstance(payload, dict) else None
+        return isinstance(error, dict) and error.get("id") == "no_solution"
+
+    async def resolve_legacy_station(self, station_id: str) -> str | None:
+        """Return the current identifier of a station stored in the former format.
+
+        Parameters
+        ----------
+        station_id : str
+
+        Returns
+        -------
+        str | None
+            None when the identifier is already current or cannot be resolved.
+
+        Raises
+        ------
+        ConfigEntryAuthFailed
+            If resp.status == 401
+        """
+        uic = legacy_uic(station_id)
+        if not uic:
+            return None
+        url = f"{API_BASE}/v1/coverage/sncf/stop_points"
+        headers = {"Authorization": f"Basic {self._token}"}
+        try:
+            async with self._get(
+                url,
+                headers=headers,
+                params={"filter": f"stop_point.has_code(UIC,{uic})", "depth": "1"},
+                timeout=ClientTimeout(total=self._timeout),
+            ) as resp:
+                if resp.status == 401:
+                    raise ConfigEntryAuthFailed("Unauthorized: check your API key.")
+                resp.raise_for_status()
+                data = await resp.json()
+        except (TimeoutError, ClientError) as err:
+            _LOGGER.debug("Cannot resolve the former station %s: %s", station_id, err)
+            return None
+
+        for point in data.get("stop_points") or []:
+            area = point.get("stop_area") if isinstance(point, dict) else None
+            new_id = area.get("id") if isinstance(area, dict) else None
+            if new_id and not legacy_uic(new_id):
+                return str(new_id)
+        return None
 
     async def fetch_departures(
         self, stop_id: str, max_results: int = 10
@@ -82,7 +181,7 @@ class SncfApiClient:
         headers = {"Authorization": f"Basic {self._token}"}
 
         try:
-            async with self._session.get(
+            async with self._get(
                 url,
                 headers=headers,
                 params=params,
@@ -141,13 +240,14 @@ class SncfApiClient:
             "datetime": datetime_str,
             "count": count,
             "data_freshness": data_freshness,
+            "max_nb_transfers": 0,
             "datetime_represents": "departure",
         }
         params: Mapping[str, str] = {k: str(v) for k, v in params_raw.items()}
 
         headers = {"Authorization": f"Basic {self._token}"}
         try:
-            async with self._session.get(
+            async with self._get(
                 url,
                 headers=headers,
                 params=params,
@@ -157,6 +257,10 @@ class SncfApiClient:
                     raise ConfigEntryAuthFailed("Unauthorized: check your API key.")
                 if resp.status == 429:
                     raise RuntimeError("Quota exceeded: 429 Too Many Requests.")
+                # Navitia answers 404 "no_solution" when no train matches: this
+                # is an empty result, not a failure.
+                if resp.status == 404 and await self._is_no_solution(resp):
+                    return []
                 resp.raise_for_status()
                 data = await resp.json()
                 journeys = data.get("journeys", [])
@@ -188,7 +292,7 @@ class SncfApiClient:
         params: Mapping[str, str] = {k: str(v) for k, v in params_raw.items()}
         headers = {"Authorization": f"Basic {self._token}"}
         try:
-            async with self._session.get(
+            async with self._get(
                 url,
                 headers=headers,
                 params=params,
@@ -231,7 +335,7 @@ class SncfApiClient:
 
         headers = {"Authorization": f"Basic {self._token}"}
         try:
-            async with self._session.get(
+            async with self._get(
                 url,
                 headers=headers,
                 timeout=ClientTimeout(total=self._timeout),
@@ -298,7 +402,7 @@ class SncfApiClient:
 
         headers = {"Authorization": f"Basic {self._token}"}
         try:
-            async with self._session.get(
+            async with self._get(
                 url,
                 headers=headers,
                 timeout=ClientTimeout(total=self._timeout),

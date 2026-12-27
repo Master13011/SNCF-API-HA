@@ -17,8 +17,6 @@ from custom_components.sncf_trains.const import (
     CONF_TIME_START,
     CONF_TRAIN_COUNT,
     DOMAIN,
-    MIN_TRAIN_COUNT,
-    MAX_TRAIN_COUNT,
 )
 
 
@@ -528,6 +526,8 @@ async def test_options_flow(hass):
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {
+        "delay_threshold": 5,
+        "daily_quota": 5000,
         "update_interval": 5,
         "outside_interval": 30,
     }

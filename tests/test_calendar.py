@@ -3,6 +3,8 @@
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
 
+from homeassistant.util import dt as dt_util
+
 from custom_components.sncf_trains.calendar import SNCFCalendar
 from custom_components.sncf_trains.const import (
     CONF_ARRIVAL_NAME,
@@ -161,7 +163,7 @@ def test_unknown_subentries_and_bad_data_are_skipped():
 
 
 def test_event_is_the_one_closest_to_now():
-    now = datetime.now().replace(microsecond=0)
+    now = dt_util.now().replace(microsecond=0)
     past = _journey(_fmt(now - timedelta(hours=3)), section_id="past")
     soon = _journey(_fmt(now + timedelta(minutes=20)), section_id="soon")
     later = _journey(_fmt(now + timedelta(hours=3)), section_id="later")
@@ -210,10 +212,48 @@ async def test_get_events_returns_all_journeys(hass):
     )
 
     events = await calendar.async_get_events(
-        hass, datetime(2026, 11, 9), datetime(2026, 11, 10)
+        hass,
+        datetime(2026, 11, 9, tzinfo=dt_util.DEFAULT_TIME_ZONE),
+        datetime(2026, 11, 10, tzinfo=dt_util.DEFAULT_TIME_ZONE),
     )
 
     assert [event.uid for event in events] == ["section_1", "s2"]
+
+
+async def test_get_events_filters_to_requested_range(hass):
+    calendar = _calendar(
+        {
+            "sub1": [
+                _journey("20261109T070600", section_id="before"),
+                _journey("20261109T073000", section_id="inside"),
+                _journey("20261109T074100", section_id="after"),
+            ]
+        }
+    )
+
+    events = await calendar.async_get_events(
+        hass,
+        datetime(2026, 11, 9, 7, 10, tzinfo=dt_util.DEFAULT_TIME_ZONE),
+        datetime(2026, 11, 9, 7, 40, tzinfo=dt_util.DEFAULT_TIME_ZONE),
+    )
+
+    assert [event.uid for event in events] == ["inside"]
+
+
+async def test_nearest_event_uses_the_home_assistant_time_zone(hass, freezer):
+    await hass.config.async_set_time_zone("Europe/Paris")
+    freezer.move_to("2026-11-09T06:00:00+00:00")  # 07:00 in Paris
+
+    calendar = _calendar(
+        {
+            "sub1": [
+                _journey("20261109T061000", section_id="50_min_ago"),
+                _journey("20261109T072000", section_id="in_20_min"),
+            ]
+        }
+    )
+
+    assert calendar.event.uid == "in_20_min"
 
 
 async def test_get_events_is_empty_while_the_coordinator_is_failing(hass):
@@ -222,7 +262,9 @@ async def test_get_events_is_empty_while_the_coordinator_is_failing(hass):
 
     assert (
         await calendar.async_get_events(
-            hass, datetime(2026, 11, 9), datetime(2026, 11, 10)
+            hass,
+            datetime(2026, 11, 9, tzinfo=dt_util.DEFAULT_TIME_ZONE),
+            datetime(2026, 11, 10, tzinfo=dt_util.DEFAULT_TIME_ZONE),
         )
         == []
     )
