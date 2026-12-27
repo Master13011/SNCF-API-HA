@@ -1,6 +1,7 @@
 """The alert blueprint, run by Home Assistant with a registered phone."""
 
 import shutil
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import Mock
@@ -10,7 +11,9 @@ import voluptuous as vol
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 from homeassistant.util.yaml import parse_yaml
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -21,6 +24,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
+from custom_components.sncf_trains.alerts import next_alert
 from custom_components.sncf_trains.const import EVENT_ALERT
 
 from .common import JOURNEYS, journey, setup_entry
@@ -117,8 +121,8 @@ def _event(kind: str, device_id: str = "d1") -> dict:
 @pytest.mark.parametrize(
     ("kind", "text"),
     [
-        ("delay", "+12 min"),
-        ("delay_changed", "+12 min"),
+        ("delay", "retard de 12 min"),
+        ("delay_changed", "retard de 12 min"),
         ("cancelled", "supprimé"),
         ("restored", "rétabli"),
         ("on_time", "à l'heure"),
@@ -140,7 +144,8 @@ async def test_phone_is_notified_without_any_other_setting(
 
     (message,) = sent
     assert message["title"] == "🚆 Paris → Lyon"
-    assert "6607 de 07:30" in message["message"]
+    assert "Train 6607" in message["message"]
+    assert "Départ : 07:30" in message["message"]
     assert text in message["message"]
 
 
@@ -196,9 +201,9 @@ async def test_manual_run_reads_the_real_trains(
 
     # Train 2 is below the threshold and train 4 is not displayed.
     assert [m["title"] for m in sent] == ["🚆 Paris → Lyon"] * 2
-    assert "Train 1 de" in sent[0]["message"]
-    assert "+10 min" in sent[0]["message"]
-    assert "Train 3 de" in sent[1]["message"]
+    assert "Train 1 : retard" in sent[0]["message"]
+    assert "retard de 10 min" in sent[0]["message"]
+    assert "Train 3 supprimé" in sent[1]["message"]
     assert "supprimé" in sent[1]["message"]
 
 
@@ -284,7 +289,7 @@ async def test_automatic_text_is_the_fallback(
     await hass.async_block_till_done()
 
     assert sent[0]["title"] == "🚆 Paris → Lyon"
-    assert "+12 min" in sent[0]["message"]
+    assert "retard de 12 min" in sent[0]["message"]
 
 
 async def test_custom_title_and_message(hass: HomeAssistant, tmp_path: Path) -> None:
@@ -306,8 +311,18 @@ async def test_custom_title_and_message(hass: HomeAssistant, tmp_path: Path) -> 
 @pytest.mark.parametrize(
     ("kind", "text"),
     [
-        ("delay", "⚠️ Train 6607 de 18:30 : +12 min (Test)"),
-        ("cancelled", "❌ Train 6607 de 18:30 supprimé (Test)"),
+        (
+            "delay",
+            (
+                "⚠️ Train 6607 : retard de 12 min (Test)\n"
+                "Départ : 18:30 → 18:42 (+12 min)\n"
+                "Arrivée : 20:35 (à l'heure)"
+            ),
+        ),
+        (
+            "cancelled",
+            "❌ Train 6607 supprimé (Test)\nDépart : 18:30\nArrivée : 20:35",
+        ),
     ],
 )
 async def test_readme_example_can_be_fired_by_hand(
@@ -325,4 +340,151 @@ async def test_readme_example_can_be_fired_by_hand(
     await hass.async_block_till_done()
 
     assert sent[0]["title"] == "🚆 Paris → Lyon"
-    assert " ".join(sent[0]["message"].split()) == text
+    assert sent[0]["message"].strip() == text
+
+
+def _trip_and_trains(hass: HomeAssistant) -> tuple[str, str]:
+    """Return the device of the trip and the entity of its second train."""
+    registry = er.async_get(hass)
+    (entry,) = hass.config_entries.async_entries("sncf_trains")
+    trip_id = next(iter(entry.subentries))
+    second = registry.async_get_entity_id("sensor", "sncf_trains", f"{trip_id}_1")
+    assert second
+    device_id = registry.async_get(second).device_id
+    assert device_id
+    return device_id, second
+
+
+@pytest.mark.parametrize("manual", [True, False], ids=["manual", "automatic"])
+@pytest.mark.parametrize(
+    ("trip", "train", "expected"),
+    [
+        (None, False, ["1", "2"]),
+        ("own", False, ["1", "2"]),
+        (None, True, ["2"]),
+        ("own", True, ["1", "2"]),
+        ("another", True, ["2"]),
+        ("another", False, []),
+    ],
+    ids=["nothing", "trip", "train", "both", "other_trip_and_train", "other_trip"],
+)
+async def test_trips_and_trains_selection(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    tmp_path: Path,
+    manual: bool,
+    trip: str | None,
+    train: bool,
+    expected: list[str],
+) -> None:
+    """Both ways of running apply the same selection."""
+    sent: list[dict] = []
+    phone = await _phone(hass, sent)
+    journeys = [journey("1", 30, delay=10), journey("2", 40, delay=10)]
+    aioclient_mock.get(JOURNEYS, json={"journeys": journeys})
+    events = async_capture_events(hass, EVENT_ALERT)
+    await setup_entry(hass)
+    device_id, second = _trip_and_trains(hass)
+    inputs: dict[str, Any] = {"phone": phone}
+    if trip:
+        inputs["trip_devices"] = [device_id if trip == "own" else "another"]
+    if train:
+        inputs["train_sensors"] = [second]
+    await _setup(hass, tmp_path, inputs)
+
+    if manual:
+        await _run_by_hand(hass)
+    else:
+        for event in list(events):
+            hass.bus.async_fire(EVENT_ALERT, event.data)
+        await hass.async_block_till_done()
+
+    assert [m["message"].split()[2] for m in sent] == expected
+    assert all("→" in m["message"] for m in sent)
+
+
+async def test_departure_time_is_not_announced_when_unchanged(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    sent: list[dict] = []
+    phone = await _phone(hass, sent)
+    await _setup(hass, tmp_path, {"phone": phone})
+    event = {**_event("delay"), "departure": "2026-12-24T07:30:00+01:00"}
+
+    hass.bus.async_fire(EVENT_ALERT, event)
+    await hass.async_block_till_done()
+
+    assert sent[0]["message"].strip() == (
+        "⚠️ Train 6607 : retard de 12 min\nDépart : 07:30 (à l'heure)"
+    )
+
+
+@pytest.mark.parametrize("late", ["departure", "arrival", "both"])
+async def test_one_message_for_departure_and_arrival(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    tmp_path: Path,
+    late: str,
+) -> None:
+    """A delay at either end alerts, identically by itself and by hand."""
+    sent: list[dict] = []
+    phone = await _phone(hass, sent)
+    now = dt_util.now().replace(second=0, microsecond=0)
+    train = journey("7", 60, now=now)
+    aioclient_mock.get(JOURNEYS, json={"journeys": [train]})
+    await setup_entry(hass)
+    await _setup(hass, tmp_path, {"phone": phone})
+
+    delayed = journey("7", 60, delay=12, now=now)
+    if late == "departure":
+        delayed["arrival_date_time"] = train["arrival_date_time"]
+    elif late == "arrival":
+        delayed["departure_date_time"] = train["departure_date_time"]
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(JOURNEYS, json={"journeys": [delayed]})
+    (entry,) = hass.config_entries.async_entries("sncf_trains")
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    (automatic,) = sent
+
+    def hour(minutes: int) -> str:
+        return (now + timedelta(minutes=minutes)).strftime("%H:%M")
+
+    departure = (
+        f"Départ : {hour(60)} (à l'heure)"
+        if late == "arrival"
+        else f"Départ : {hour(60)} → {hour(72)} (+12 min)"
+    )
+    arrival = (
+        f"Arrivée : {hour(90)} (à l'heure)"
+        if late == "departure"
+        else f"Arrivée : {hour(90)} → {hour(102)} (+12 min)"
+    )
+    assert automatic["message"].strip().split("\n") == [
+        "⚠️ Train 7 : retard de 12 min",
+        departure,
+        arrival,
+    ]
+
+    await _run_by_hand(hass)
+    assert sent == [automatic, automatic]
+
+
+@pytest.mark.parametrize(
+    ("state", "delays", "kind"),
+    [
+        ({"delay": 0, "cancelled": False}, (12, 0), "delay"),
+        ({"delay": 0, "cancelled": False}, (0, 12), "delay"),
+        (
+            {"delay": 12, "delays": [12, 0], "cancelled": False},
+            (12, 12),
+            "delay_changed",
+        ),
+        ({"delay": 12, "delays": [12, 12], "cancelled": False}, (12, 14), None),
+        ({"delay": 12, "cancelled": False}, (0, 12), None),
+        ({"delay": 12, "delays": [12, 0], "cancelled": False}, (0, 0), "on_time"),
+    ],
+    ids=["departure", "arrival", "arrival_follows", "small", "former", "on_time"],
+)
+def test_next_alert_watches_both_ends(state: dict, delays: tuple, kind: str) -> None:
+    assert next_alert(dict(state), delays, False, 5) == kind
