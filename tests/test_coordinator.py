@@ -944,3 +944,52 @@ async def test_no_update_failed_if_one_trip_answers(hass, responses):
         data = await coordinator._async_update_data()
 
     assert "a" in data
+
+
+def test_intermediate_stops_excludes_endpoints_and_normalizes_details(hass):
+    """Expose only the intermediate stations with available timetable data."""
+    coordinator = SncfUpdateCoordinator(hass, _create_entry())
+
+    stops = coordinator._intermediate_stops(
+        [
+            {
+                "uic": "0087723197",
+                "name": "Gare de départ",
+                "scheduledTime": "2026-12-28T10:00:00+01:00",
+            },
+            {
+                "uic": "0087723254",
+                "name": "Bourgoin-Jallieu",
+                "scheduledTime": "2026-12-28T10:15:00+01:00",
+                "actualTime": "2026-12-28T10:17:00+01:00",
+                "platform": {"track": "B"},
+            },
+            {
+                "uic": "0087723478",
+                "name": "Gare d'arrivée",
+                "scheduledTime": "2026-12-28T10:30:00+01:00",
+            },
+        ],
+        "0087723197",
+        "0087723478",
+    )
+
+    assert stops == [
+        {
+            "uic": "0087723254",
+            "name": "Bourgoin-Jallieu",
+            "scheduled_time": "2026-12-28T10:15:00+01:00",
+            "actual_time": "2026-12-28T10:17:00+01:00",
+            "platform": "B",
+        }
+    ]
+
+
+def test_intermediate_stops_handles_missing_or_invalid_data(hass):
+    """Missing course stops do not break journey enrichment."""
+    coordinator = SncfUpdateCoordinator(hass, _create_entry())
+
+    assert coordinator._intermediate_stops(None, "0087723197", "0087723478") == []
+    assert coordinator._intermediate_stops(
+        [{"uic": "0087723254"}], "0087723197", "0087723478"
+    ) == [{"uic": "0087723254"}]

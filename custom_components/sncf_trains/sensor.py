@@ -352,6 +352,7 @@ class SncfTrainSensor(
             "train_brand": journey.get("train_brand"),
             "onboard_services": journey.get("onboard_services", []),
             "train_information": journey.get("train_information", []),
+            "intermediate_stops": journey.get("intermediate_stops", []),
             "journey_status": journey.get("status") or None,
             **disruption_summary(journey),
         }

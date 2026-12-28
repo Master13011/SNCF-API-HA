@@ -488,6 +488,60 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         return None
 
     @staticmethod
+    def _intermediate_stops(
+        sources: Any, departure_uic: str | None, arrival_uic: str | None
+    ) -> list[dict[str, Any]]:
+        """Normalize the intermediate stops exposed by a G&C course."""
+        if isinstance(sources, dict):
+            sources = [sources]
+        if not isinstance(sources, list):
+            return []
+        stops: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for source in sources:
+            if not isinstance(source, dict):
+                continue
+            raw_uic = source.get("uic")
+            uic = str(raw_uic).zfill(10) if raw_uic else None
+            if uic and uic in {departure_uic, arrival_uic}:
+                continue
+            if uic and uic in seen:
+                continue
+            if uic:
+                seen.add(uic)
+            name = next((
+                source.get(key) for key in (
+                    "name", "stopName", "stationName", "stopAreaName",
+                    "stopPointName", "label"
+                )
+                if isinstance(source.get(key), str) and source.get(key).strip()
+            ), None)
+            stop: dict[str, Any] = {}
+            if uic:
+                stop["uic"] = uic
+            if name:
+                stop["name"] = name.strip()
+            for output, keys in (
+                ("scheduled_arrival", ("scheduledArrivalTime", "scheduledArrival", "arrivalScheduledTime")),
+                ("scheduled_departure", ("scheduledDepartureTime", "scheduledDeparture", "departureScheduledTime")),
+                ("actual_arrival", ("actualArrivalTime", "actualArrival", "arrivalActualTime")),
+                ("actual_departure", ("actualDepartureTime", "actualDeparture", "departureActualTime")),
+            ):
+                value = next((source.get(key) for key in keys if source.get(key)), None)
+                if value:
+                    stop[output] = value
+            if not stop.get("scheduled_arrival") and source.get("scheduledTime"):
+                stop["scheduled_time"] = source["scheduledTime"]
+            if not stop.get("actual_arrival") and source.get("actualTime"):
+                stop["actual_time"] = source["actualTime"]
+            platform = SncfUpdateCoordinator._platform_track(source.get("platform"))
+            if platform:
+                stop["platform"] = platform
+            if name or uic:
+                stops.append(stop)
+        return stops
+
+    @staticmethod
     def _train_number(value: Any) -> str:
         """Normalize train numbers without changing their significant digits.
 
@@ -849,8 +903,15 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     "gc_status",
                     "gc_cause",
                     "gc_message",
+                    "onboard_services",
+                    "train_information",
+                    "train_brand",
+                    "intermediate_stops",
                 ):
-                    if journey.get(field) not in (None, "", "N/A"):
+                    if (
+                        journey.get(field) not in (None, "", "N/A")
+                        and (not isinstance(journey.get(field), list) or journey[field])
+                    ):
                         fields[field] = journey[field]
                     elif field in fields:
                         journey[field] = fields[field]
@@ -962,6 +1023,11 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     arrival_uic = (
                         str(arrival_uic).zfill(10) if arrival_uic else None
                     )
+                    intermediate_stops = self._intermediate_stops(
+                        item.get("JourneyStop"), str(station_uic).zfill(10), arrival_uic
+                    )
+                    if intermediate_stops:
+                        journey["intermediate_stops"] = intermediate_stops
                     if arrival_uic:
                         arrival_track = self._platform_at_station(
                             item, arrival_uic, allow_direct=False
@@ -1115,6 +1181,17 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                         if isinstance(stop, dict)
                     ],
                 )
+
+                stops_source = (
+                    match_source.get("JourneyStop")
+                    if isinstance(match_source, dict)
+                    else None
+                ) or item.get("JourneyStop")
+                intermediate_stops = self._intermediate_stops(
+                    stops_source, str(station_uic).zfill(10), arrival_uic
+                )
+                if intermediate_stops:
+                    journey["intermediate_stops"] = intermediate_stops
 
                 if detail:
                     # Informations complémentaires fournies par le détail G&C.
