@@ -707,14 +707,7 @@ class SncfTrainCard extends HTMLElement {
         ).join('')}
       </div>
 
-      ${group.trains.some(t => {
-        const status = String(t.attributes.journey_status || '').toUpperCase();
-        return ['NO_SERVICE', 'CANCELLED', 'CANCELED'].includes(status) ||
-          String(t.attributes.disruption_effect || '').toUpperCase() === 'NO_SERVICE';
-      }) ? `<p class="cancellation-note">
-               <ha-icon icon="mdi:alert-circle-outline"></ha-icon>
-               <span>Un ou plusieurs trains sont supprimés.</span>
-             </p>` : ''}
+
 
       <div class="trains">
         ${
