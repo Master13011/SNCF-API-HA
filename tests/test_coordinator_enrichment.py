@@ -294,6 +294,46 @@ async def test_course_details_add_platforms_and_composition(
     assert journey["train_length"] == 150
 
 
+async def test_course_details_expose_onboard_services_and_information(
+    coordinator, aioclient_mock
+):
+    detail = _course_detail()
+    detail["listServicesABord"] = [
+        {
+            "uic": None,
+            "libelle": "Espace vélo gratuit",
+            "url": "https://example.test/velo.png",
+        },
+        {"uic": None, "libelle": "Prise USB", "url": "https://example.test/usb.png"},
+    ]
+    detail["shortTermInformations"] = [
+        {
+            "value": "Vérification technique du train avant le départ.",
+            "source": "",
+            "category": "PERTURBATION",
+            "startdate": "2026-11-09T06:00:00+00:00",
+            "enddate": "2026-11-09T07:00:00+00:00",
+            "typeImpact": "",
+            "LibelTypeMessage": "Circulation",
+            "contentLanguage": "fr",
+        }
+    ]
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
+    aioclient_mock.get(COURSE_URL, json=[detail])
+    journey = _journey()
+
+    await coordinator._enrich_journeys([journey], STATION)
+
+    assert journey["onboard_services"] == [
+        {"libelle": "Espace vélo gratuit", "url": "https://example.test/velo.png"},
+        {"libelle": "Prise USB", "url": "https://example.test/usb.png"},
+    ]
+    assert journey["train_information"][0]["value"] == (
+        "Vérification technique du train avant le départ."
+    )
+    assert journey["train_information"][0]["category"] == "PERTURBATION"
+
+
 async def test_course_request_is_well_formed(coordinator, aioclient_mock):
     aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
     aioclient_mock.get(COURSE_URL, json=[_course_detail()])
