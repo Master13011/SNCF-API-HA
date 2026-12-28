@@ -580,16 +580,16 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         try:
             if len(value) == 15 and value[8] == "T":
                 return datetime.strptime(value, "%Y%m%dT%H%M%S")
-            # Gares & Connexions normally returns an explicit station offset
-            # (for example +01:00); that timestamp's wall clock is the local
-            # station timetable and must be compared as-is with Navitia.
-            # A trailing Z, on the other hand, is an absolute UTC timestamp and
-            # must be converted to Home Assistant's local timezone.
-            if value.endswith("Z"):
-                parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-                return dt_util.as_local(parsed).replace(tzinfo=None)
-            parsed = datetime.fromisoformat(value)
-            return parsed.replace(tzinfo=None) if parsed.tzinfo else parsed
+            # G&C timestamps are timezone-aware ISO values (often UTC).
+            # Navitia compact values are local station wall-clock times, so
+            # convert every aware G&C timestamp to HA's local timezone before
+            # comparing them. Naive values are already local wall-clock times.
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return (
+                dt_util.as_local(parsed).replace(tzinfo=None)
+                if parsed.tzinfo
+                else parsed
+            )
         except ValueError:
             return None
 
@@ -628,9 +628,26 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             ),
             None,
         )
-        gc_time = (stop or {}).get("scheduledTime") or item.get("scheduledTime")
+        # JourneyStop.scheduledTime is the arrival time at this station,
+        # whereas the timetable item (and Navitia section) describe departure.
+        # Add the station dwell time to compare like with like. If no matching
+        # JourneyStop is available, the timetable scheduledTime is already the
+        # departure time and must be used unchanged.
+        gc_time = (stop or {}).get("scheduledTime")
+        if stop and gc_time:
+            gc_dt = SncfUpdateCoordinator._station_scheduled_time(gc_time)
+            if gc_dt is not None:
+                try:
+                    downtime = float(stop.get("downtime") or 0)
+                except (TypeError, ValueError):
+                    downtime = 0
+                gc_dt += timedelta(seconds=downtime)
+        else:
+            gc_dt = SncfUpdateCoordinator._station_scheduled_time(
+                item.get("scheduledTime")
+            )
+
         nav_time = SncfUpdateCoordinator._station_scheduled_time(scheduled)
-        gc_dt = SncfUpdateCoordinator._station_scheduled_time(gc_time)
         if nav_time is None or gc_dt is None:
             return False
         return abs((nav_time - gc_dt).total_seconds()) <= 20 * 60
