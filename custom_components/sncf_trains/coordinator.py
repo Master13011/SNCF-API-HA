@@ -908,7 +908,10 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     "train_brand",
                     "intermediate_stops",
                 ):
-                    if journey.get(field) not in (None, "", "N/A"):
+                    if (
+                        journey.get(field) not in (None, "", "N/A")
+                        and (not isinstance(journey.get(field), list) or journey[field])
+                    ):
                         fields[field] = journey[field]
                     elif field in fields:
                         journey[field] = fields[field]
