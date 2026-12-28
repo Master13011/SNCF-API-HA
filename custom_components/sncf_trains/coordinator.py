@@ -443,6 +443,117 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         return None
 
     @staticmethod
+    def _platform_track(value: Any) -> str | None:
+        """Normalize a Gares & Connexions platform value.
+
+        The live endpoint may return an object ({"track": "B"}) or a plain string.
+        """
+        if isinstance(value, dict):
+            value = value.get("track") or value.get("name") or value.get("label")
+        if isinstance(value, (str, int)):
+            track = str(value).strip()
+            return track or None
+        return None
+
+    @staticmethod
+    def _platform_at_station(
+        source: Any, station_uic: str, *, allow_direct: bool = True
+    ) -> str | None:
+        """Return the platform for a station from a timetable or course payload."""
+        if not isinstance(source, dict):
+            return None
+
+        stops = source.get("JourneyStop")
+        if isinstance(stops, list):
+            stop = next(
+                (
+                    item
+                    for item in stops
+                    if isinstance(item, dict)
+                    and str(item.get("uic", "")).zfill(10) == station_uic
+                ),
+                None,
+            )
+            if stop:
+                platform = SncfUpdateCoordinator._platform_track(
+                    stop.get("platform")
+                )
+                if platform:
+                    return platform
+
+        # Timetable-level platform is the departure platform only. Never use it
+        # as an arrival platform when no matching JourneyStop is available.
+        if allow_direct:
+            return SncfUpdateCoordinator._platform_track(source.get("platform"))
+        return None
+
+    @staticmethod
+    def _intermediate_stops(
+        sources: Any, departure_uic: str | None, arrival_uic: str | None
+    ) -> list[dict[str, Any]]:
+        """Normalize the intermediate stops exposed by a G&C course."""
+        if isinstance(sources, dict):
+            sources = [sources]
+        if not isinstance(sources, list):
+            return []
+        stops: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        departure_index = next(
+            (
+                index
+                for index, source in enumerate(sources)
+                if isinstance(source, dict)
+                and source.get("uic")
+                and str(source["uic"]).zfill(10) == departure_uic
+            ),
+            None,
+        )
+        for index, source in enumerate(sources):
+            if not isinstance(source, dict):
+                continue
+            raw_uic = source.get("uic")
+            uic = str(raw_uic).zfill(10) if raw_uic else None
+            if uic and uic in {departure_uic, arrival_uic}:
+                continue
+            if uic and uic in seen:
+                continue
+            if uic:
+                seen.add(uic)
+            name = next((
+                source.get(key) for key in (
+                    "name", "stopName", "stationName", "stopAreaName",
+                    "stopPointName", "label"
+                )
+                if isinstance(source.get(key), str) and source.get(key).strip()
+            ), None)
+            stop: dict[str, Any] = {}
+            if uic:
+                stop["uic"] = uic
+            if departure_index is not None:
+                stop["before_departure"] = index < departure_index
+            if name:
+                stop["name"] = name.strip()
+            for output, keys in (
+                ("scheduled_arrival", ("scheduledArrivalTime", "scheduledArrival", "arrivalScheduledTime")),
+                ("scheduled_departure", ("scheduledDepartureTime", "scheduledDeparture", "departureScheduledTime")),
+                ("actual_arrival", ("actualArrivalTime", "actualArrival", "arrivalActualTime")),
+                ("actual_departure", ("actualDepartureTime", "actualDeparture", "departureActualTime")),
+            ):
+                value = next((source.get(key) for key in keys if source.get(key)), None)
+                if value:
+                    stop[output] = value
+            if not stop.get("scheduled_arrival") and source.get("scheduledTime"):
+                stop["scheduled_time"] = source["scheduledTime"]
+            if not stop.get("actual_arrival") and source.get("actualTime"):
+                stop["actual_time"] = source["actualTime"]
+            platform = SncfUpdateCoordinator._platform_track(source.get("platform"))
+            if platform:
+                stop["platform"] = platform
+            if name or uic:
+                stops.append(stop)
+        return stops
+
+    @staticmethod
     def _train_number(value: Any) -> str:
         """Normalize train numbers without changing their significant digits.
 
@@ -495,6 +606,50 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         try:
             nav_time = parse_datetime(scheduled)
             gc_dt = datetime.fromisoformat(str(gc_time))
+            if nav_time is None:
+                return False
+            if gc_dt.tzinfo is None:
+                gc_dt = gc_dt.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+            return abs((nav_time - gc_dt).total_seconds()) <= 20 * 60
+        except (TypeError, ValueError, AttributeError):
+            return False
+
+    @staticmethod
+    def _matching_arrival(
+        journey: dict, item: dict, arrival_uic: str
+    ) -> bool:
+        """Match a Gares & Connexions arrival to the journey destination.
+
+        Train number, destination UIC, direction and scheduled arrival time are
+        all checked so that another run of the same train is never selected.
+        """
+        if not isinstance(item, dict):
+            return False
+        if str(item.get("uic", "")).zfill(10) != arrival_uic:
+            return False
+        direction = item.get("direction")
+        if direction and str(direction).casefold() != "arrival":
+            return False
+        number = get_train_num(journey)
+        if not number or SncfUpdateCoordinator._train_number(
+            item.get("trainNumber")
+        ) != SncfUpdateCoordinator._train_number(number):
+            return False
+
+        section = next(
+            (
+                part
+                for part in (journey.get("sections") or [])
+                if isinstance(part, dict) and part.get("type") == "public_transport"
+            ),
+            {},
+        )
+        scheduled = section.get("base_arrival_date_time") or journey.get(
+            "arrival_date_time"
+        )
+        try:
+            nav_time = parse_datetime(scheduled)
+            gc_dt = datetime.fromisoformat(str(item.get("scheduledTime")))
             if nav_time is None:
                 return False
             if gc_dt.tzinfo is None:
@@ -760,8 +915,15 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     "gc_status",
                     "gc_cause",
                     "gc_message",
+                    "onboard_services",
+                    "train_information",
+                    "train_brand",
+                    "intermediate_stops",
                 ):
-                    if journey.get(field) not in (None, "", "N/A"):
+                    if (
+                        journey.get(field) not in (None, "", "N/A")
+                        and (not isinstance(journey.get(field), list) or journey[field])
+                    ):
                         fields[field] = journey[field]
                     elif field in fields:
                         journey[field] = fields[field]
@@ -792,6 +954,12 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             async with session.get(url, timeout=ClientTimeout(total=8)) as response:
                 if response.status == 200:
                     timetable = await response.json(content_type=None)
+                elif response.status == 403:
+                    _LOGGER.warning(
+                        "G&C timetable blocked (HTTP 403) for station %s; "
+                        "platform enrichment is unavailable from this request.",
+                        station_uic,
+                    )
                 else:
                     _LOGGER.debug("G&C timetable HTTP %s", response.status)
         except (TimeoutError, ClientError, ValueError) as err:
@@ -808,8 +976,9 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     self._train_number(item.get("trainNumber")), []
                 ).append(item)
 
-        # Reuse course results for repeated journeys within the same refresh.
+        # Reuse course and destination-arrival results within this refresh.
         details_cache: dict[tuple[str, str], dict | None] = {}
+        arrivals_cache: dict[str, list[dict]] = {}
         for journey in journeys:
             number = self._train_number(get_train_num(journey))
             candidates = list(by_number.get(number, []))
@@ -831,19 +1000,71 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     number,
                     station_uic,
                 )
-                continue
 
             # Timetable items may omit JourneyStop; fetch details before matching.
             for item in candidates:
                 circulation_id = item.get("circulationId")
                 if not isinstance(circulation_id, str) or not circulation_id:
-                    if self._matching_departure(journey, item, station_uic):
-                        self._record_gc_live_status(journey, item)
-                        platform = item.get("platform") or {}
-                        if isinstance(platform, dict) and platform.get("track"):
-                            journey["platform_track"] = str(platform["track"])
-                        break
-                    continue
+                    if not self._matching_departure(journey, item, station_uic):
+                        _LOGGER.debug(
+                            "G&C timetable candidate mismatch for train %s "
+                            "at station %s (scheduledTime=%s)",
+                            number,
+                            station_uic,
+                            item.get("scheduledTime"),
+                        )
+                        continue
+                    self._record_gc_live_status(journey, item)
+                    platform = self._platform_track(item.get("platform"))
+                    if platform:
+                        journey["platform_track"] = platform
+
+                    # Sans circulationId, aucun appel au détail n'est possible.
+                    # Le timetable peut néanmoins contenir les arrêts et la
+                    # voie de destination dans JourneyStop.
+                    section = next(
+                        (
+                            part
+                            for part in (journey.get("sections") or [])
+                            if isinstance(part, dict)
+                            and part.get("type") == "public_transport"
+                        ),
+                        None,
+                    )
+                    arrival_uic = get_stop_uic((section or {}).get("to"))
+                    arrival_uic = (
+                        str(arrival_uic).zfill(10) if arrival_uic else None
+                    )
+                    intermediate_stops = self._intermediate_stops(
+                        item.get("JourneyStop"), str(station_uic).zfill(10), arrival_uic
+                    )
+                    if intermediate_stops:
+                        journey["intermediate_stops"] = intermediate_stops
+                    if arrival_uic:
+                        arrival_track = self._platform_at_station(
+                            item, arrival_uic, allow_direct=False
+                        )
+                        if arrival_track:
+                            journey["arrival_platform_track"] = arrival_track
+                    _LOGGER.debug(
+                        "G&C platform lookup train %s (no circulationId): "
+                        "departure_uic=%s departure_platform=%s "
+                        "arrival_uic=%s arrival_platform=%s JourneyStop=%s",
+                        number,
+                        station_uic,
+                        journey.get("platform_track"),
+                        arrival_uic,
+                        journey.get("arrival_platform_track"),
+                        [
+                            {
+                                "uic": stop.get("uic"),
+                                "platform": stop.get("platform"),
+                            }
+                            for stop in (item.get("JourneyStop") or [])
+                            if isinstance(stop, dict)
+                        ],
+                    )
+                    break
                 key = (station_uic, circulation_id)
                 if key not in details_cache:
                     course_url = (
@@ -903,9 +1124,13 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     ),
                     None,
                 )
-                platform = (stop or match_source).get("platform") or {}
-                if isinstance(platform, dict) and platform.get("track"):
-                    journey["platform_track"] = str(platform["track"])
+                # The course detail is not always complete: keep the timetable
+                # platform as a fallback when the matching stop has no platform.
+                platform = self._platform_at_station(
+                    match_source, station_uic
+                ) or self._platform_at_station(item, station_uic)
+                if platform:
+                    journey["platform_track"] = platform
                 self._record_gc_live_status(journey, item, stop, match_source)
                 if detail and cached is not None:
                     # A fresh answer replaces the cached cause, even when empty.
@@ -916,41 +1141,105 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     journey["gc_cause"] = cause
                     journey["gc_message"] = message
 
+                # La voie d'arrivée doit aussi être recherchée lorsque le détail
+                # de circulation est indisponible : le timetable peut déjà
+                # contenir le JourneyStop de la destination du trajet.
+                arrival_uic = journey.get("arrival_uic")
+                if not arrival_uic:
+                    section = next(
+                        (
+                            part
+                            for part in (journey.get("sections") or [])
+                            if isinstance(part, dict)
+                            and part.get("type") == "public_transport"
+                        ),
+                        None,
+                    )
+                    arrival_uic = get_stop_uic((section or {}).get("to"))
+                arrival_uic = str(arrival_uic).zfill(10) if arrival_uic else None
+                if arrival_uic:
+                    arrival_track = self._platform_at_station(
+                        match_source, arrival_uic, allow_direct=False
+                    ) or self._platform_at_station(
+                        item, arrival_uic, allow_direct=False
+                    )
+                    if arrival_track:
+                        journey["arrival_platform_track"] = arrival_track
+                _LOGGER.debug(
+                    "G&C platform lookup train %s (circulationId=%s): "
+                    "departure_uic=%s departure_platform=%s "
+                    "arrival_uic=%s arrival_platform=%s "
+                    "detail_stops=%s timetable_stops=%s",
+                    number,
+                    circulation_id,
+                    station_uic,
+                    journey.get("platform_track"),
+                    arrival_uic,
+                    journey.get("arrival_platform_track"),
+                    [
+                        {
+                            "uic": stop.get("uic"),
+                            "platform": stop.get("platform"),
+                        }
+                        for stop in (match_source.get("JourneyStop") or [])
+                        if isinstance(stop, dict)
+                    ],
+                    [
+                        {
+                            "uic": stop.get("uic"),
+                            "platform": stop.get("platform"),
+                        }
+                        for stop in (item.get("JourneyStop") or [])
+                        if isinstance(stop, dict)
+                    ],
+                )
+
+                stops_source = (
+                    match_source.get("JourneyStop")
+                    if isinstance(match_source, dict)
+                    else None
+                ) or item.get("JourneyStop")
+                intermediate_stops = self._intermediate_stops(
+                    stops_source, str(station_uic).zfill(10), arrival_uic
+                )
+                if intermediate_stops:
+                    journey["intermediate_stops"] = intermediate_stops
+
                 if detail:
-                    # L'arrêt d'arrivée est la destination de la section train,
-                    # pas forcément le terminus de la circulation.
-                    arrival_uic = journey.get("arrival_uic")
-                    if not arrival_uic:
-                        # Appel direct (hors boucle principale) : on le déduit de
-                        # la destination de la section train.
-                        section = next(
-                            (
-                                part
-                                for part in (journey.get("sections") or [])
-                                if isinstance(part, dict)
-                                and part.get("type") == "public_transport"
-                            ),
-                            None,
-                        )
-                        arrival_uic = get_stop_uic((section or {}).get("to"))
-                    arrival_uic = str(arrival_uic).zfill(10) if arrival_uic else None
-                    if arrival_uic:
-                        arrival_stop = next(
-                            (
-                                stop
-                                for stop in (detail.get("JourneyStop") or [])
-                                if isinstance(stop, dict)
-                                and str(stop.get("uic", "")).zfill(10) == arrival_uic
-                            ),
-                            None,
-                        )
-                        arrival_track = (arrival_stop or {}).get("platform") or {}
-                        if isinstance(arrival_track, dict) and arrival_track.get(
-                            "track"
-                        ):
-                            journey["arrival_platform_track"] = str(
-                                arrival_track["track"]
-                            )
+                    # Informations complémentaires fournies par le détail G&C.
+                    services = detail.get("listServicesABord")
+                    if isinstance(services, list):
+                        journey["onboard_services"] = [
+                            {
+                                key: value
+                                for key, value in service.items()
+                                if key in ("libelle", "url", "uic")
+                                and value not in (None, "")
+                            }
+                            for service in services
+                            if isinstance(service, dict) and service.get("libelle")
+                        ]
+
+                    information = detail.get("shortTermInformations")
+                    if isinstance(information, list):
+                        journey["train_information"] = [
+                            {
+                                key: value
+                                for key, value in message.items()
+                                if key in (
+                                    "value", "source", "category", "startdate",
+                                    "enddate", "typeImpact", "LibelTypeMessage",
+                                    "contentLanguage",
+                                )
+                                and value not in (None, "")
+                            }
+                            for message in information
+                            if isinstance(message, dict) and message.get("value")
+                        ]
+
+                    if detail.get("brand"):
+                        journey["train_brand"] = detail["brand"]
+
                     composition = detail.get("composition") or {}
                     elements = (
                         composition.get("element")
@@ -962,6 +1251,75 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
 
                     journey["train_length"] = detail.get("trainLength")
                 break
+
+            # La voie d'arrivée est publiée par le tableau des arrivées de la
+            # gare de destination. L'UIC vient du trajet : aucune gare n'est
+            # codée en dur et le résultat est réutilisé pour les trajets voisins.
+            if not journey.get("arrival_platform_track"):
+                section = next(
+                    (
+                        part
+                        for part in (journey.get("sections") or [])
+                        if isinstance(part, dict)
+                        and part.get("type") == "public_transport"
+                    ),
+                    None,
+                )
+                arrival_uic = journey.get("arrival_uic") or await self._async_stop_uic(
+                    (section or {}).get("to")
+                )
+                arrival_uic = str(arrival_uic).zfill(10) if arrival_uic else None
+                if arrival_uic:
+                    if arrival_uic not in arrivals_cache:
+                        arrivals_url = (
+                            "https://www.garesetconnexions.sncf/schedule-table/"
+                            f"Arrivals/{arrival_uic}"
+                        )
+                        try:
+                            async with session.get(
+                                arrivals_url, timeout=ClientTimeout(total=8)
+                            ) as response:
+                                if response.status == 200:
+                                    payload = await response.json(content_type=None)
+                                    arrivals_cache[arrival_uic] = (
+                                        payload if isinstance(payload, list) else []
+                                    )
+                                else:
+                                    _LOGGER.debug(
+                                        "G&C arrivals HTTP %s for station %s",
+                                        response.status,
+                                        arrival_uic,
+                                    )
+                                    arrivals_cache[arrival_uic] = []
+                        except (TimeoutError, ClientError, ValueError) as err:
+                            _LOGGER.debug(
+                                "G&C arrivals unavailable for station %s: %s",
+                                arrival_uic,
+                                err,
+                            )
+                            arrivals_cache[arrival_uic] = []
+
+                    matching_arrivals = [
+                        item
+                        for item in arrivals_cache[arrival_uic]
+                        if self._matching_arrival(journey, item, arrival_uic)
+                    ]
+                    for arrival_item in matching_arrivals:
+                        platform_data = arrival_item.get("platform")
+                        if not isinstance(platform_data, dict):
+                            continue
+                        track = self._platform_track(platform_data)
+                        if track and platform_data.get("isTrackactive") is True:
+                            journey["arrival_platform_track"] = track
+                            _LOGGER.debug(
+                                "G&C arrival platform from destination timetable: "
+                                "train=%s station=%s scheduled=%s track=%s",
+                                number,
+                                arrival_uic,
+                                arrival_item.get("scheduledTime"),
+                                track,
+                            )
+                            break
 
     @staticmethod
     def _normalize_station_name(value: Any) -> str:
