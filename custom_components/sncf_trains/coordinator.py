@@ -580,16 +580,15 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         try:
             if len(value) == 15 and value[8] == "T":
                 return datetime.strptime(value, "%Y%m%dT%H%M%S")
-            # G&C timestamps are timezone-aware ISO values (often UTC).
-            # Navitia compact values are local station wall-clock times, so
-            # convert every aware G&C timestamp to HA's local timezone before
-            # comparing them. Naive values are already local wall-clock times.
-            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-            return (
-                dt_util.as_local(parsed).replace(tzinfo=None)
-                if parsed.tzinfo
-                else parsed
-            )
+            # G&C may return an explicit station offset (for example
+            # +01:00). In that case, its wall clock is already the local
+            # station timetable and must be preserved. A trailing Z is an
+            # absolute UTC timestamp and must be converted to HA's timezone.
+            if value.endswith("Z"):
+                parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+                return dt_util.as_local(parsed).replace(tzinfo=None)
+            parsed = datetime.fromisoformat(value)
+            return parsed.replace(tzinfo=None) if parsed.tzinfo else parsed
         except ValueError:
             return None
 
