@@ -232,49 +232,28 @@ class TripAlerts:
             None,
         )
         event_data = {
-                "entry_id": self.coordinator.entry.entry_id,
-                "trip_id": trip_id,
-                "device_id": device.id if device else None,
-                "trip": subentry.title,
-                "departure_name": subentry.data.get(CONF_DEPARTURE_NAME),
-                "arrival_name": subentry.data.get(CONF_ARRIVAL_NAME),
-                "train_num": number,
-                "train_units": train_units,
-                "scheduled_departure": scheduled.isoformat(),
-                "departure": departure.isoformat(),
-                "scheduled_arrival": planned_arrival.isoformat()
-                if planned_arrival
-                else None,
-                "arrival": arrival.isoformat() if arrival else None,
-                "delay_minutes": max(delays),
-                "departure_delay_minutes": delays[0],
-                "arrival_delay_minutes": delays[1],
-                "cause": disruption_summary(journey)["disruption_cause"],
-            }
+            "entry_id": self.coordinator.entry.entry_id,
+            "trip_id": trip_id,
+            "device_id": device.id if device else None,
+            "trip": subentry.title,
+            "departure_name": subentry.data.get(CONF_DEPARTURE_NAME),
+            "arrival_name": subentry.data.get(CONF_ARRIVAL_NAME),
+            "train_num": number,
+            "train_units": train_units,
+            "scheduled_departure": scheduled.isoformat(),
+            "departure": departure.isoformat(),
+            "scheduled_arrival": planned_arrival.isoformat()
+            if planned_arrival
+            else None,
+            "arrival": arrival.isoformat() if arrival else None,
+            "delay_minutes": max(delays),
+            "departure_delay_minutes": delays[0],
+            "arrival_delay_minutes": delays[1],
+            "cause": disruption_summary(journey)["disruption_cause"],
+        }
         if kind is not None:
             self.hass.bus.async_fire(EVENT_ALERT, {**event_data, "type": kind})
         if single_unit_alert:
             self.hass.bus.async_fire(
                 EVENT_ALERT, {**event_data, "type": "single_unit"}
             )
-
-        # async_get_device is deprecated, and its replacement is too recent for
-                "entry_id": self.coordinator.entry.entry_id,
-                "trip_id": trip_id,
-                "device_id": device.id if device else None,
-                "trip": subentry.title,
-                "departure_name": subentry.data.get(CONF_DEPARTURE_NAME),
-                "arrival_name": subentry.data.get(CONF_ARRIVAL_NAME),
-                "train_num": number,
-                "scheduled_departure": scheduled.isoformat(),
-                "departure": departure.isoformat(),
-                "scheduled_arrival": planned_arrival.isoformat()
-                if planned_arrival
-                else None,
-                "arrival": arrival.isoformat() if arrival else None,
-                "delay_minutes": max(delays),
-                "departure_delay_minutes": delays[0],
-                "arrival_delay_minutes": delays[1],
-                "cause": disruption_summary(journey)["disruption_cause"],
-            },
-        )
