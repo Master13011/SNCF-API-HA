@@ -105,6 +105,25 @@ def coordinator(hass, aioclient_mock) -> SncfUpdateCoordinator:
         yield SncfUpdateCoordinator(hass, _create_entry())
 
 
+# --- platform value normalization -------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ({"track": "B"}, "B"),
+        ({"track": 2}, "2"),
+        ("Voie A", "Voie A"),
+        ("  4  ", "4"),
+        (None, None),
+        ({}, None),
+        ("", None),
+    ],
+)
+def test_platform_track_normalization(value, expected):
+    assert SncfUpdateCoordinator._platform_track(value) == expected
+
+
 # --- _train_number -----------------------------------------------------------
 
 
@@ -204,6 +223,15 @@ async def test_platform_from_timetable_without_course_id(coordinator, aioclient_
     assert journey["platform_track"] == "5"
     assert "train_cars" not in journey
     assert aioclient_mock.call_count == 1
+
+
+async def test_platform_string_from_timetable(coordinator, aioclient_mock):
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(platform="Voie B")])
+    journey = _journey()
+
+    await coordinator._enrich_journeys([journey], STATION)
+
+    assert journey["platform_track"] == "Voie B"
 
 
 async def test_leading_zeros_of_train_number_are_ignored(coordinator, aioclient_mock):
