@@ -316,15 +316,22 @@ async def test_course_is_requested_only_once_per_circulation(
 async def test_timetable_item_is_used_when_course_is_unavailable(
     coordinator, aioclient_mock
 ):
-    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
+    item = _timetable_item(
+        circulationId="circ-1",
+        JourneyStop=[
+            {"uic": "87686006", "platform": {"track": "5"}},
+            {"uic": "87391003", "platform": {"track": "7"}},
+        ],
+    )
+    aioclient_mock.get(TIMETABLE_URL, json=[item])
     aioclient_mock.get(COURSE_URL, status=404)
     journey = _journey()
 
     await coordinator._enrich_journeys([journey], STATION)
 
     assert journey["platform_track"] == "5"
+    assert journey["arrival_platform_track"] == "7"
     assert "train_cars" not in journey
-    assert "arrival_platform_track" not in journey
 
 
 async def test_empty_course_payload_is_ignored(coordinator, aioclient_mock):
