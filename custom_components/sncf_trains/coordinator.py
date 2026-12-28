@@ -608,12 +608,17 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             gc_dt = datetime.fromisoformat(str(gc_time))
             if nav_time is None:
                 return False
-            # Navitia often returns compact datetimes without a timezone offset.
-            # Normalize both values before comparing them.
+            # Navitia's compact timestamps are local station times.
+            # Interpret offset-free G&C times in the same timezone, and convert
+            # offset-aware G&C timestamps before comparing the two instants.
             if nav_time.tzinfo is None:
-                nav_time = nav_time.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE or timezone.utc)
+                nav_time = nav_time.replace(
+                    tzinfo=dt_util.DEFAULT_TIME_ZONE or timezone.utc
+                )
             if gc_dt.tzinfo is None:
-                gc_dt = gc_dt.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE or timezone.utc)
+                gc_dt = gc_dt.replace(tzinfo=nav_time.tzinfo)
+            else:
+                gc_dt = gc_dt.astimezone(nav_time.tzinfo)
             return abs((nav_time - gc_dt).total_seconds()) <= 20 * 60
         except (TypeError, ValueError, AttributeError):
             return False
@@ -656,12 +661,17 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             gc_dt = datetime.fromisoformat(str(item.get("scheduledTime")))
             if nav_time is None:
                 return False
-            # Navitia often returns compact datetimes without a timezone offset.
-            # Normalize both values before comparing them.
+            # Navitia's compact timestamps are local station times.
+            # Interpret offset-free G&C times in the same timezone, and convert
+            # offset-aware G&C timestamps before comparing the two instants.
             if nav_time.tzinfo is None:
-                nav_time = nav_time.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE or timezone.utc)
+                nav_time = nav_time.replace(
+                    tzinfo=dt_util.DEFAULT_TIME_ZONE or timezone.utc
+                )
             if gc_dt.tzinfo is None:
-                gc_dt = gc_dt.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE or timezone.utc)
+                gc_dt = gc_dt.replace(tzinfo=nav_time.tzinfo)
+            else:
+                gc_dt = gc_dt.astimezone(nav_time.tzinfo)
             return abs((nav_time - gc_dt).total_seconds()) <= 20 * 60
         except (TypeError, ValueError, AttributeError):
             return False
