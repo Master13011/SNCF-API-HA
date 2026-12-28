@@ -167,7 +167,11 @@ Les identifiants exacts dépendent de vos gares : vérifiez-les dans **Outils de
 | `train_length` | Longueur. |
 | `train_cars` / `train_cars_source` | Nombre de voitures et source de l'information. |
 | `journey_status` | Statut du trajet (`NO_SERVICE` notamment pour une circulation supprimée). |
-| `disruption_cause` / `disruption_effect` / `disruption_message` | Cause, effet et message de la perturbation, quand ils sont connus. |\n| `train_brand` | Marque commerciale du train, si elle est fournie. |\n| `onboard_services` | Liste des services à bord disponibles, avec leur libellé et leur pictogramme lorsqu'ils sont fournis. |\n| `train_information` | Informations opérationnelles temporaires associées à la circulation. |\n| `intermediate_stops` | Arrêts intermédiaires avec nom, horaire, voie éventuelle et position avant/après la gare de départ suivie. |
+| `disruption_cause` / `disruption_effect` / `disruption_message` | Cause, effet et message de la perturbation, quand ils sont connus. |
+| `train_brand` | Marque commerciale du train, si elle est fournie. |
+| `onboard_services` | Liste des services à bord disponibles, avec leur libellé et leur pictogramme lorsqu'ils sont fournis. |
+| `train_information` | Informations opérationnelles temporaires associées à la circulation. |
+| `intermediate_stops` | Arrêts intermédiaires avec nom, horaire, voie éventuelle et position avant/après la gare de départ suivie. |
 | `departure_stop_id` / `arrival_stop_id` | Identifiants des arrêts. |
 | `departure_uic` / `arrival_uic` | Codes UIC des gares. |
 
@@ -301,7 +305,9 @@ train_lines: 10
 - Un statut : `À l'heure`, `+N min`, `En circulation` ou `Arrivé`. Un retard de plus de 15 minutes passe en rouge, un retard plus court en orange.
 - La cause de la perturbation (ou son message), avec un bloc « Informations complémentaires » dépliable quand le message apporte plus de détails.
 - Un bouton **Voir plus** pour afficher les trains au-delà de `visible_trains`.
-- Les trains supprimés sont identifiés par le statut **SUPPRIMÉ** ; l'animation et le compte à rebours sont masqués pour ces circulations.\n- Les **services à bord** et les **informations du train** sont présentés dans des sections dépliables indépendantes.\n- Les **arrêts intermédiaires** sont présentés dans une section dépliable, séparés entre les arrêts avant et après la gare de départ suivie.
+- Les trains supprimés sont identifiés par le statut **SUPPRIMÉ** ; l'animation et le compte à rebours sont masqués pour ces circulations.
+- Les **services à bord** et les **informations du train** sont présentés dans des sections dépliables indépendantes.
+- Les **arrêts intermédiaires** sont présentés dans une section dépliable, séparés entre les arrêts avant et après la gare de départ suivie.
 
 ### Paramètres de la carte
 
@@ -318,7 +324,10 @@ train_lines: 10
 | `show_platform` | `boolean` | `true` | Voie de départ |
 | `show_arrival_platform` | `boolean` | `true` | Voie d'arrivée |
 | `show_train_units` | `boolean` | `true` | Nombre de rames, quand il est connu |
-| `show_train_type` | `boolean` | `true` | Type de matériel, par exemple `Train tracté · BB 22200` |\n| `show_onboard_services` | `boolean` | `true` | Afficher ou masquer la section dépliable des services à bord |\n| `show_train_information` | `boolean` | `true` | Afficher ou masquer les informations opérationnelles du train |\n| `show_intermediate_stops` | `boolean` | `true` | Afficher ou masquer la section dépliable des arrêts intermédiaires |
+| `show_train_type` | `boolean` | `true` | Type de matériel, par exemple `Train tracté · BB 22200` |
+| `show_onboard_services` | `boolean` | `true` | Afficher ou masquer la section dépliable des services à bord |
+| `show_train_information` | `boolean` | `true` | Afficher ou masquer les informations opérationnelles du train |
+| `show_intermediate_stops` | `boolean` | `true` | Afficher ou masquer la section dépliable des arrêts intermédiaires |
 | `show_duration` | `boolean` | `true` | Durée du trajet |
 | `show_status` | `boolean` | `true` | Statut (à l'heure, retard, en circulation, arrivé) |
 | `train_emoji` | `string` | `mdi:train` | Icône `mdi:` ou emoji affiché sur la barre |
