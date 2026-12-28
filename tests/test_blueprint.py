@@ -3,6 +3,7 @@
 import shutil
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import Mock
 
@@ -24,7 +25,11 @@ from pytest_homeassistant_custom_component.common import (
 )
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.sncf_trains.alerts import next_alert, next_single_unit_alert
+from custom_components.sncf_trains.alerts import (
+    TripAlerts,
+    next_alert,
+    next_single_unit_alert,
+)
 from custom_components.sncf_trains.const import EVENT_ALERT
 
 from .common import JOURNEYS, journey, setup_entry
@@ -148,6 +153,42 @@ async def test_phone_is_notified_without_any_other_setting(
     assert "Départ : 07:30" in message["message"]
     assert text in message["message"]
 
+
+
+
+async def test_trip_alerts_emit_single_unit_only_on_composition_change(
+    hass: HomeAssistant,
+) -> None:
+    entry = SimpleNamespace(
+        entry_id="test-entry",
+        options={},
+    )
+    coordinator = SimpleNamespace(entry=entry)
+    alerts = TripAlerts(hass, coordinator)
+    subentry = SimpleNamespace(
+        title="Paris → Lyon",
+        data={"departure_name": "Paris", "arrival_name": "Lyon"},
+    )
+    train = journey("6607", 30)
+    train["train_units"] = 1
+    events = async_capture_events(hass, EVENT_ALERT)
+
+    alerts._process_journey("trip", subentry, train)
+    await hass.async_block_till_done()
+    assert len(events) == 1
+    assert events[0].data["type"] == "single_unit"
+    assert events[0].data["train_units"] == 1
+
+    alerts._process_journey("trip", subentry, train)
+    await hass.async_block_till_done()
+    assert len(events) == 1
+
+    train["train_units"] = 2
+    alerts._process_journey("trip", subentry, train)
+    train["train_units"] = 1
+    alerts._process_journey("trip", subentry, train)
+    await hass.async_block_till_done()
+    assert len(events) == 2
 
 
 async def test_single_unit_event_notifies_the_phone(
