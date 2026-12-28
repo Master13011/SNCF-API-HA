@@ -24,7 +24,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.sncf_trains.alerts import next_alert
+from custom_components.sncf_trains.alerts import next_alert, next_single_unit_alert
 from custom_components.sncf_trains.const import EVENT_ALERT
 
 from .common import JOURNEYS, journey, setup_entry
@@ -147,6 +147,51 @@ async def test_phone_is_notified_without_any_other_setting(
     assert "Train 6607" in message["message"]
     assert "Départ : 07:30" in message["message"]
     assert text in message["message"]
+
+
+
+async def test_single_unit_event_notifies_the_phone(
+    hass: HomeAssistant, tmp_path: Path
+) -> None:
+    sent: list[dict] = []
+    phone = await _phone(hass, sent)
+    await _setup(hass, tmp_path, {"phone": phone})
+
+    hass.bus.async_fire(
+        EVENT_ALERT, {**_event("single_unit"), "train_units": 1}
+    )
+    await hass.async_block_till_done()
+
+    assert len(sent) == 1
+    assert sent[0]["title"] == "🚆 Paris → Lyon"
+    assert "Train 6607 circule avec une rame unique" in sent[0]["message"]
+
+
+async def test_manual_run_detects_single_unit_without_delay(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    tmp_path: Path,
+) -> None:
+    sent = await _real_trains(
+        hass, aioclient_mock, tmp_path, [journey("1", 30)]
+    )
+    train_entities = [
+        entity
+        for entity in hass.states.async_entity_ids("sensor")
+        if hass.states.get(entity)
+        and hass.states.get(entity).attributes.get("train_num") == "1"
+    ]
+    assert len(train_entities) == 1
+    state = hass.states.get(train_entities[0])
+    assert state
+    hass.states.async_set(
+        train_entities[0], state.state, {**state.attributes, "train_units": 1}
+    )
+
+    await _run_by_hand(hass)
+
+    assert len(sent) == 1
+    assert "Train 1 circule avec une rame unique" in sent[0]["message"]
 
 
 async def _run_by_hand(hass: HomeAssistant, skip_condition: bool = True) -> None:
@@ -488,3 +533,27 @@ async def test_one_message_for_departure_and_arrival(
 )
 def test_next_alert_watches_both_ends(state: dict, delays: tuple, kind: str) -> None:
     assert next_alert(dict(state), delays, False, 5) == kind
+
+@pytest.mark.parametrize(
+    ("initial", "train_units", "expected"),
+    [
+        ({}, 1, True),
+        ({"single_unit": True}, 1, False),
+        ({"single_unit": False}, 1, True),
+        ({"single_unit": True}, 2, False),
+        ({"single_unit": False}, 2, False),
+        ({"single_unit": True}, None, False),
+        ({"single_unit": True}, "N/A", False),
+    ],
+)
+def test_single_unit_alert_only_on_new_known_single_formation(
+    initial: dict, train_units: Any, expected: bool
+) -> None:
+    state = dict(initial)
+    assert next_single_unit_alert(state, train_units) is expected
+    if isinstance(train_units, int) and not isinstance(train_units, bool):
+        assert state["single_unit"] is (train_units == 1)
+    else:
+        assert state == initial
+
+
