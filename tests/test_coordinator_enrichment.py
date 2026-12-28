@@ -215,12 +215,19 @@ def test_departure_with_unusable_journey_time_does_not_match(hass):
 
 
 async def test_platform_from_timetable_without_course_id(coordinator, aioclient_mock):
-    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item()])
+    item = _timetable_item(
+        JourneyStop=[
+            {"uic": "87686006", "platform": {"track": "5"}},
+            {"uic": "87391003", "platform": {"track": "7"}},
+        ]
+    )
+    aioclient_mock.get(TIMETABLE_URL, json=[item])
     journey = _journey()
 
     await coordinator._enrich_journeys([journey], STATION)
 
     assert journey["platform_track"] == "5"
+    assert journey["arrival_platform_track"] == "7"
     assert "train_cars" not in journey
     assert aioclient_mock.call_count == 1
 
