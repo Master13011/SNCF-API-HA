@@ -597,5 +597,3 @@ def test_single_unit_alert_only_on_new_known_single_formation(
         assert state["single_unit"] is (train_units == 1)
     else:
         assert state == initial
-
-
