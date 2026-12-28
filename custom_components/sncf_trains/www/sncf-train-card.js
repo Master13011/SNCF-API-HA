@@ -618,7 +618,11 @@ class SncfTrainCard extends HTMLElement {
       const actual = stop.actual_arrival || stop.actual_time || '';
       const times = [arrival && this._time(arrival), departure && this._time(departure)].filter(Boolean);
       const platform = stop.platform ? ` · Voie ${this._escape(stop.platform)}` : '';
-      return `<li><span class="stop-name">${name}</span><span class="stop-meta">${times.map(t => this._escape(t)).join(' / ')}${platform}</span>${actual && actual !== arrival ? `<span class="stop-actual">Réel : ${this._escape(this._time(actual))}</span>` : ''}</li>`;
+      const downtime = Number(stop.downtime);
+      const dwellTime = Number.isFinite(downtime) && downtime > 0
+        ? ` · Arrêt ${Math.floor(downtime / 60) > 0 ? `${Math.floor(downtime / 60)} min` : ''}${downtime % 60 > 0 ? `${Math.floor(downtime / 60) > 0 ? ' ' : ''}${Math.round(downtime % 60)} s` : ''}`
+        : '';
+      return `<li><span class="stop-name">${name}</span><span class="stop-meta">${times.map(t => this._escape(t)).join(' / ')}${platform}${dwellTime ? this._escape(dwellTime) : ''}</span>${actual && actual !== arrival ? `<span class="stop-actual">Réel : ${this._escape(this._time(actual))}</span>` : ''}</li>`;
     }).join('');
     const intermediateStopsSection = this.config.show_intermediate_stops && intermediateStops.length
       ? `<details class="intermediate-stops collapsible" data-section="stops:${this._escape(entity.entity_id)}" ${this._openSections[`stops:${entity.entity_id}`] ? 'open' : ''}>
