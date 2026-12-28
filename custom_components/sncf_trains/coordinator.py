@@ -456,6 +456,33 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         return None
 
     @staticmethod
+    def _platform_at_station(source: Any, station_uic: str) -> str | None:
+        """Return the platform for a station from a timetable or course payload."""
+        if not isinstance(source, dict):
+            return None
+
+        stops = source.get("JourneyStop")
+        if isinstance(stops, list):
+            stop = next(
+                (
+                    item
+                    for item in stops
+                    if isinstance(item, dict)
+                    and str(item.get("uic", "")).zfill(10) == station_uic
+                ),
+                None,
+            )
+            if stop:
+                platform = SncfUpdateCoordinator._platform_track(
+                    stop.get("platform")
+                )
+                if platform:
+                    return platform
+
+        # Some timetable responses expose the platform directly on the item.
+        return SncfUpdateCoordinator._platform_track(source.get("platform"))
+
+    @staticmethod
     def _train_number(value: Any) -> str:
         """Normalize train numbers without changing their significant digits.
 
@@ -922,7 +949,11 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     ),
                     None,
                 )
-                platform = self._platform_track((stop or match_source).get("platform"))
+                # The course detail is not always complete: keep the timetable
+                # platform as a fallback when the matching stop has no platform.
+                platform = self._platform_at_station(
+                    match_source, station_uic
+                ) or self._platform_at_station(item, station_uic)
                 if platform:
                     journey["platform_track"] = platform
                 self._record_gc_live_status(journey, item, stop, match_source)
@@ -954,18 +985,9 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                         arrival_uic = get_stop_uic((section or {}).get("to"))
                     arrival_uic = str(arrival_uic).zfill(10) if arrival_uic else None
                     if arrival_uic:
-                        arrival_stop = next(
-                            (
-                                stop
-                                for stop in (detail.get("JourneyStop") or [])
-                                if isinstance(stop, dict)
-                                and str(stop.get("uic", "")).zfill(10) == arrival_uic
-                            ),
-                            None,
-                        )
-                        arrival_track = self._platform_track(
-                            (arrival_stop or {}).get("platform")
-                        )
+                        arrival_track = self._platform_at_station(
+                            detail, arrival_uic
+                        ) or self._platform_at_station(item, arrival_uic)
                         if arrival_track:
                             journey["arrival_platform_track"] = arrival_track
                     composition = detail.get("composition") or {}
