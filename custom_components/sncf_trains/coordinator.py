@@ -568,6 +568,25 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         return "".join(str(value or "").split()).lstrip("0") or "0"
 
     @staticmethod
+    def _station_scheduled_time(value: Any) -> datetime | None:
+        """Parse schedule values as local wall-clock times at one station.
+
+        Navitia compact values and G&C ISO values describe the same station
+        timetable. G&C may include an offset while Navitia does not; converting
+        only one value to UTC shifts the comparison by the station UTC offset.
+        """
+        if not isinstance(value, str) or not value:
+            return None
+        try:
+            if len(value) == 15 and value[8] == "T":
+                return datetime.strptime(value, "%Y%m%dT%H%M%S")
+            return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(
+                tzinfo=None
+            )
+        except ValueError:
+            return None
+
+    @staticmethod
     def _matching_departure(journey: dict, item: dict, station_uic: str) -> bool:
         """Match a train at the selected boarding station and on the same day.
 
@@ -603,25 +622,11 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             None,
         )
         gc_time = (stop or item).get("scheduledTime")
-        try:
-            nav_time = parse_datetime(scheduled)
-            gc_dt = datetime.fromisoformat(str(gc_time))
-            if nav_time is None:
-                return False
-            # Navitia's compact timestamps are local station times.
-            # Interpret offset-free G&C times in the same timezone, and convert
-            # offset-aware G&C timestamps before comparing the two instants.
-            if nav_time.tzinfo is None:
-                nav_time = nav_time.replace(
-                    tzinfo=dt_util.DEFAULT_TIME_ZONE or timezone.utc
-                )
-            if gc_dt.tzinfo is None:
-                gc_dt = gc_dt.replace(tzinfo=nav_time.tzinfo)
-            else:
-                gc_dt = gc_dt.astimezone(nav_time.tzinfo)
-            return abs((nav_time - gc_dt).total_seconds()) <= 20 * 60
-        except (TypeError, ValueError, AttributeError):
+        nav_time = SncfUpdateCoordinator._station_scheduled_time(scheduled)
+        gc_dt = SncfUpdateCoordinator._station_scheduled_time(gc_time)
+        if nav_time is None or gc_dt is None:
             return False
+        return abs((nav_time - gc_dt).total_seconds()) <= 20 * 60
 
     @staticmethod
     def _matching_arrival(
@@ -656,25 +661,13 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         scheduled = section.get("base_arrival_date_time") or journey.get(
             "arrival_date_time"
         )
-        try:
-            nav_time = parse_datetime(scheduled)
-            gc_dt = datetime.fromisoformat(str(item.get("scheduledTime")))
-            if nav_time is None:
-                return False
-            # Navitia's compact timestamps are local station times.
-            # Interpret offset-free G&C times in the same timezone, and convert
-            # offset-aware G&C timestamps before comparing the two instants.
-            if nav_time.tzinfo is None:
-                nav_time = nav_time.replace(
-                    tzinfo=dt_util.DEFAULT_TIME_ZONE or timezone.utc
-                )
-            if gc_dt.tzinfo is None:
-                gc_dt = gc_dt.replace(tzinfo=nav_time.tzinfo)
-            else:
-                gc_dt = gc_dt.astimezone(nav_time.tzinfo)
-            return abs((nav_time - gc_dt).total_seconds()) <= 20 * 60
-        except (TypeError, ValueError, AttributeError):
+        nav_time = SncfUpdateCoordinator._station_scheduled_time(scheduled)
+        gc_dt = SncfUpdateCoordinator._station_scheduled_time(
+            item.get("scheduledTime")
+        )
+        if nav_time is None or gc_dt is None:
             return False
+        return abs((nav_time - gc_dt).total_seconds()) <= 20 * 60
 
     def _circulation_key(self, journey: dict, station_uic: str) -> tuple | None:
         """Build the key used to look up live train circulation data.
