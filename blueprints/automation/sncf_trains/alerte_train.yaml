@@ -2,7 +2,7 @@ blueprint:
   name: SNCF - Notification sur le téléphone
   description: >-
     Envoie une notification sur votre téléphone quand un train suivi est retardé,
-    supprimé ou revient à la normale.
+    supprimé, circule avec une rame unique ou revient à la normale.
 
 
     **Choisissez votre téléphone, c'est tout** : le titre et le message sont déjà
@@ -38,7 +38,7 @@ blueprint:
       description: >-
         Déjà rempli : `{{ message }}` affiche le numéro du train, le retard ou la
         suppression, puis les heures de départ et d'arrivée. Pour écrire le vôtre, vous pouvez utiliser
-        `{{ alert.train_num }}` et `{{ alert.delay_minutes }}`.
+        `{{ alert.train_num }}`, `{{ alert.delay_minutes }}` et `{{ alert.train_units }}`.
       default: "{{ message }}"
       selector:
         text:
@@ -78,6 +78,7 @@ blueprint:
         - cancelled
         - restored
         - on_time
+        - single_unit
       selector:
         select:
           multiple: true
@@ -92,6 +93,8 @@ blueprint:
               value: restored
             - label: Un train en retard repasse à l'heure
               value: on_time
+            - label: Un train circule avec une rame unique
+              value: single_unit
 
     manual_delay:
       name: Retard minimal avec « Exécuter » (minutes)
@@ -148,20 +151,38 @@ actions:
               {% else %}
                 {% set kind = none %}
               {% endif %}
-              {% if kind and departure >= now().replace(second=0, microsecond=0) %}
+              {% if departure >= now().replace(second=0, microsecond=0) %}
                 {% set names = (device_attr(device, 'name') | replace('SNCF ', '', 1)).split(' → ') %}
-                {% set found.alerts = found.alerts + [{
-                     'type': kind,
-                     'device_id': device,
-                     'departure': departure.isoformat(),
-                     'departure_name': names[0],
-                     'arrival_name': names[-1],
-                     'train_num': train.train_num,
-                     'scheduled_departure': scheduled.isoformat(),
-                     'scheduled_arrival': planned.isoformat() if planned else none,
-                     'arrival': arrival.isoformat() if arrival else none,
-                     'delay_minutes': late,
-                     'cause': none}] %}
+                {% if kind %}
+                  {% set found.alerts = found.alerts + [{
+                       'type': kind,
+                       'device_id': device,
+                       'departure': departure.isoformat(),
+                       'departure_name': names[0],
+                       'arrival_name': names[-1],
+                       'train_num': train.train_num,
+                       'train_units': train.train_units | int(99),
+                       'scheduled_departure': scheduled.isoformat(),
+                       'scheduled_arrival': planned.isoformat() if planned else none,
+                       'arrival': arrival.isoformat() if arrival else none,
+                       'delay_minutes': late,
+                       'cause': none}] %}
+                {% endif %}
+                {% if train.train_units | int(99) == 1 %}
+                  {% set found.alerts = found.alerts + [{
+                       'type': 'single_unit',
+                       'device_id': device,
+                       'departure': departure.isoformat(),
+                       'departure_name': names[0],
+                       'arrival_name': names[-1],
+                       'train_num': train.train_num,
+                       'train_units': 1,
+                       'scheduled_departure': scheduled.isoformat(),
+                       'scheduled_arrival': planned.isoformat() if planned else none,
+                       'arrival': arrival.isoformat() if arrival else none,
+                       'delay_minutes': late,
+                       'cause': none}] %}
+                {% endif %}
               {% endif %}
             {% endif %}
           {% endfor %}
@@ -204,7 +225,9 @@ actions:
               {% set new_arr = as_timestamp(alert.arrival) | timestamp_custom('%H:%M')
                  if alert.arrival is defined and alert.arrival else none %}
               {% set train = 'Train ' ~ alert.train_num %}
-              {% if alert.type == 'cancelled' %}
+              {% if alert.type == 'single_unit' %}
+                {% set first = '🚆 ' ~ train ~ ' circule avec une rame unique' %}
+              {% elif alert.type == 'cancelled' %}
                 {% set first = '❌ ' ~ train ~ ' supprimé' %}
               {% elif alert.type == 'restored' %}
                 {% set first = '✅ ' ~ train ~ ' rétabli' %}
