@@ -1073,6 +1073,40 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 )
 
                 if detail:
+                    # Informations complémentaires fournies par le détail G&C.
+                    services = detail.get("listServicesABord")
+                    if isinstance(services, list):
+                        journey["onboard_services"] = [
+                            {
+                                key: value
+                                for key, value in service.items()
+                                if key in ("libelle", "url", "uic")
+                                and value not in (None, "")
+                            }
+                            for service in services
+                            if isinstance(service, dict) and service.get("libelle")
+                        ]
+
+                    information = detail.get("shortTermInformations")
+                    if isinstance(information, list):
+                        journey["train_information"] = [
+                            {
+                                key: value
+                                for key, value in message.items()
+                                if key in (
+                                    "value", "source", "category", "startdate",
+                                    "enddate", "typeImpact", "LibelTypeMessage",
+                                    "contentLanguage",
+                                )
+                                and value not in (None, "")
+                            }
+                            for message in information
+                            if isinstance(message, dict) and message.get("value")
+                        ]
+
+                    if detail.get("brand"):
+                        journey["train_brand"] = detail["brand"]
+
                     composition = detail.get("composition") or {}
                     elements = (
                         composition.get("element")
