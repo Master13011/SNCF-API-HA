@@ -443,6 +443,19 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         return None
 
     @staticmethod
+    @staticmethod
+    def _platform_track(value: Any) -> str | None:
+        """Normalize a Gares & Connexions platform value.
+
+        The live endpoint may return an object ({"track": "B"}) or a plain string.
+        """
+        if isinstance(value, dict):
+            value = value.get("track") or value.get("name") or value.get("label")
+        if isinstance(value, (str, int)):
+            track = str(value).strip()
+            return track or None
+        return None
+
     def _train_number(value: Any) -> str:
         """Normalize train numbers without changing their significant digits.
 
