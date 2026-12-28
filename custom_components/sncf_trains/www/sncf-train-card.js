@@ -626,14 +626,8 @@ class SncfTrainCard extends HTMLElement {
            </button>
          </div>
          <div class="intermediate-stops-content" ${stopsVisible ? '' : 'hidden'}>
-           <details class="intermediate-stops collapsible" data-section="stops:${this._escape(entity.entity_id)}" ${this._openSections[`stops:${entity.entity_id}`] ? 'open' : ''}>
-             <summary class="extra-heading">
-               <span>Arrêts intermédiaires</span>
-               <ha-icon class="collapse-chevron" icon="mdi:chevron-down"></ha-icon>
-             </summary>
-             ${stopsBeforeDeparture.length ? `<section class="stop-group"><h4>Avant votre gare de départ</h4><ol class="stop-list">${renderStops(stopsBeforeDeparture)}</ol></section>` : ''}
-             ${stopsAfterDeparture.length ? `<section class="stop-group"><h4>Après votre gare de départ</h4><ol class="stop-list">${renderStops(stopsAfterDeparture)}</ol></section>` : ''}
-           </details>
+           ${stopsBeforeDeparture.length ? `<section class="stop-group"><h4>Avant votre gare de départ</h4><ol class="stop-list">${renderStops(stopsBeforeDeparture)}</ol></section>` : ''}
+           ${stopsAfterDeparture.length ? `<section class="stop-group"><h4>Après votre gare de départ</h4><ol class="stop-list">${renderStops(stopsAfterDeparture)}</ol></section>` : ''}
          </div>`
       : '';
 
