@@ -28,6 +28,23 @@ ARRIVALS_URL = (
 )
 
 
+@pytest.fixture(autouse=True)
+def mock_optional_arrivals_feed(aioclient_mock, monkeypatch):
+    """Treat an unconfigured destination timetable as an unavailable feed."""
+    original_match_request = aioclient_mock.match_request
+
+    async def match_request(method, url, **kwargs):
+        try:
+            return await original_match_request(method, url, **kwargs)
+        except AssertionError:
+            if "/schedule-table/Arrivals/" not in str(url):
+                raise
+            aioclient_mock.get(str(url), json=[])
+            return await original_match_request(method, url, **kwargs)
+
+    monkeypatch.setattr(aioclient_mock, "match_request", match_request)
+
+
 def _create_entry(subentries: dict | None = None) -> MagicMock:
     entry = MagicMock(spec=ConfigEntry)
     entry.data = {CONF_API_KEY: "test_api_key"}
