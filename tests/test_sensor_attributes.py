@@ -226,6 +226,32 @@ def test_enrichment_data_is_exposed():
     assert attrs["train_cars_source"] == "catalogue"
 
 
+def test_onboard_services_and_train_information_are_exposed():
+    services = [
+        {"libelle": "Espace vélo gratuit", "url": "https://example.test/velo.png"},
+        {"libelle": "Prise USB", "url": "https://example.test/usb.png"},
+    ]
+    information = [
+        {
+            "value": "Vérification technique du train.",
+            "category": "PERTURBATION",
+        }
+    ]
+    journey = _journey(
+        onboard_services=services,
+        train_information=information,
+        train_brand="TER",
+    )
+
+    attrs = SncfTrainSensor(
+        _coordinator({"sub1": [journey]}), "sub1", 0
+    ).extra_state_attributes
+
+    assert attrs["onboard_services"] == services
+    assert attrs["train_information"] == information
+    assert attrs["train_brand"] == "TER"
+
+
 def test_disruption_is_summarised_in_the_attributes():
     journey = _journey(
         disruptions=[
