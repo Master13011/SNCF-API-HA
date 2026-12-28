@@ -571,18 +571,19 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
     def _station_scheduled_time(value: Any) -> datetime | None:
         """Parse schedule values as local wall-clock times at one station.
 
-        Navitia compact values and G&C ISO values describe the same station
-        timetable. G&C may include an offset while Navitia does not; converting
-        only one value to UTC shifts the comparison by the station UTC offset.
+        Navitia compact values are local station times without a timezone.
+        G&C ISO values may be timezone-aware; convert those to Home Assistant's
+        local timezone before comparing their wall-clock time with Navitia.
         """
         if not isinstance(value, str) or not value:
             return None
         try:
             if len(value) == 15 and value[8] == "T":
                 return datetime.strptime(value, "%Y%m%dT%H%M%S")
-            return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(
-                tzinfo=None
-            )
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if parsed.tzinfo is not None:
+                return dt_util.as_local(parsed).replace(tzinfo=None)
+            return parsed
         except ValueError:
             return None
 
