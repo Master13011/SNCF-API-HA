@@ -349,6 +349,9 @@ class SncfTrainSensor(
             "train_type": journey.get("train_type", "N/A"),
             "train_cars": journey.get("train_cars", "N/A"),
             "train_cars_source": journey.get("train_cars_source", "N/A"),
+            "train_brand": journey.get("train_brand"),
+            "onboard_services": journey.get("onboard_services", []),
+            "train_information": journey.get("train_information", []),
             "journey_status": journey.get("status") or None,
             **disruption_summary(journey),
         }

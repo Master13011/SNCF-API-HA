@@ -23,6 +23,9 @@ TIMETABLE_URL = (
     f"https://www.garesetconnexions.sncf/schedule-table/Departures/{STATION}"
 )
 COURSE_URL = "https://live-portal-back.azurewebsites.net/api/course/87686006/circ-1"
+ARRIVALS_URL = (
+    "https://www.garesetconnexions.sncf/schedule-table/Arrivals/0087391003"
+)
 
 
 def _create_entry(subentries: dict | None = None) -> MagicMock:
@@ -211,6 +214,89 @@ def test_departure_with_unusable_journey_time_does_not_match(hass):
     )
 
 
+def test_arrival_matches_train_destination_and_scheduled_time():
+    journey = _journey()
+    item = {
+        "direction": "Arrival",
+        "trainNumber": "860582",
+        "uic": "0087391003",
+        "scheduledTime": "2026-11-09T08:01:00+00:00",
+    }
+    assert SncfUpdateCoordinator._matching_arrival(
+        journey, item, "0087391003"
+    )
+    assert not SncfUpdateCoordinator._matching_arrival(
+        journey, {**item, "uic": "0087686006"}, "0087391003"
+    )
+    assert not SncfUpdateCoordinator._matching_arrival(
+        journey, {**item, "scheduledTime": "2026-11-10T08:01:00+00:00"},
+        "0087391003",
+    )
+    assert not SncfUpdateCoordinator._matching_arrival(
+        journey, {**item, "trainNumber": "999999"}, "0087391003"
+    )
+
+
+async def test_arrival_platform_uses_destination_station_feed(
+    coordinator, aioclient_mock
+):
+    detail = {
+        "JourneyStop": [
+            {
+                "uic": "87686006",
+                "scheduledTime": "2026-11-09T07:06:00",
+                "platform": {"track": "B"},
+            },
+            {"uic": "87391003", "platform": {"track": ""}},
+        ]
+    }
+    arrival = {
+        "direction": "Arrival",
+        "trainNumber": "860582",
+        "uic": "0087391003",
+        "scheduledTime": "2026-11-09T08:01:00+00:00",
+        "platform": {"track": "9", "isTrackactive": True},
+    }
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
+    aioclient_mock.get(COURSE_URL, json=[detail])
+    aioclient_mock.get(ARRIVALS_URL, json=[arrival])
+    journey = _journey()
+
+    await coordinator._enrich_journeys([journey], STATION)
+
+    assert journey["platform_track"] == "B"
+    assert journey["arrival_platform_track"] == "9"
+
+
+async def test_inactive_arrival_platform_is_ignored(coordinator, aioclient_mock):
+    detail = {
+        "JourneyStop": [
+            {
+                "uic": "87686006",
+                "scheduledTime": "2026-11-09T07:06:00",
+                "platform": {"track": "B"},
+            },
+            {"uic": "87391003", "platform": {"track": ""}},
+        ]
+    }
+    arrival = {
+        "direction": "Arrival",
+        "trainNumber": "860582",
+        "uic": "0087391003",
+        "scheduledTime": "2026-11-09T08:01:00+00:00",
+        "platform": {"track": "9", "isTrackactive": False},
+    }
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
+    aioclient_mock.get(COURSE_URL, json=[detail])
+    aioclient_mock.get(ARRIVALS_URL, json=[arrival])
+    journey = _journey()
+
+    await coordinator._enrich_journeys([journey], STATION)
+
+    assert journey["platform_track"] == "B"
+    assert "arrival_platform_track" not in journey
+
+
 # --- _enrich_journeys --------------------------------------------------------
 
 
@@ -292,6 +378,46 @@ async def test_course_details_add_platforms_and_composition(
     assert journey["train_type"] == "Coradia Liner"
     assert journey["train_composition"] == ["0SSCA-B85075"]
     assert journey["train_length"] == 150
+
+
+async def test_course_details_expose_onboard_services_and_information(
+    coordinator, aioclient_mock
+):
+    detail = _course_detail()
+    detail["listServicesABord"] = [
+        {
+            "uic": None,
+            "libelle": "Espace vélo gratuit",
+            "url": "https://example.test/velo.png",
+        },
+        {"uic": None, "libelle": "Prise USB", "url": "https://example.test/usb.png"},
+    ]
+    detail["shortTermInformations"] = [
+        {
+            "value": "Vérification technique du train avant le départ.",
+            "source": "",
+            "category": "PERTURBATION",
+            "startdate": "2026-11-09T06:00:00+00:00",
+            "enddate": "2026-11-09T07:00:00+00:00",
+            "typeImpact": "",
+            "LibelTypeMessage": "Circulation",
+            "contentLanguage": "fr",
+        }
+    ]
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
+    aioclient_mock.get(COURSE_URL, json=[detail])
+    journey = _journey()
+
+    await coordinator._enrich_journeys([journey], STATION)
+
+    assert journey["onboard_services"] == [
+        {"libelle": "Espace vélo gratuit", "url": "https://example.test/velo.png"},
+        {"libelle": "Prise USB", "url": "https://example.test/usb.png"},
+    ]
+    assert journey["train_information"][0]["value"] == (
+        "Vérification technique du train avant le départ."
+    )
+    assert journey["train_information"][0]["category"] == "PERTURBATION"
 
 
 async def test_course_request_is_well_formed(coordinator, aioclient_mock):

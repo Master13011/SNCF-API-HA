@@ -63,6 +63,8 @@ class SncfTrainCard extends HTMLElement {
       show_arrival_platform: true,
       show_train_units: true,
       show_train_type: true,
+      show_onboard_services: true,
+      show_train_information: true,
 
       ...config,
       device_id: ids
@@ -146,6 +148,8 @@ class SncfTrainCard extends HTMLElement {
         bool('show_arrival_platform'),
         bool('show_train_units'),
         bool('show_train_type'),
+        bool('show_onboard_services'),
+        bool('show_train_information'),
 
         { name: 'train_emoji', selector: { icon: {} } },
         bool('train_emoji_axial_symmetry')
@@ -168,6 +172,8 @@ class SncfTrainCard extends HTMLElement {
         show_arrival_platform: 'Afficher la voie d’arrivée',
         show_train_units: 'Afficher le nombre de rames',
         show_train_type: 'Afficher le matériel roulant',
+        show_onboard_services: 'Afficher les services à bord',
+        show_train_information: 'Afficher les informations du train',
 
         train_emoji: 'Icône du train',
         train_emoji_axial_symmetry: 'Inverser horizontalement le train'
@@ -189,7 +195,9 @@ class SncfTrainCard extends HTMLElement {
       show_platform: true,
       show_arrival_platform: true,
       show_train_units: true,
-      show_train_type: true
+      show_train_type: true,
+      show_onboard_services: true,
+      show_train_information: true
     };
   }
 
@@ -538,6 +546,58 @@ class SncfTrainCard extends HTMLElement {
            </details>`
         : '';
 
+    // Services G&C : afficher le pictogramme distant uniquement pour les URL HTTPS.
+    const services = Array.isArray(a.onboard_services)
+      ? a.onboard_services.filter(
+          service => service && typeof service === 'object' && service.libelle
+        )
+      : [];
+
+    const onboardServices = this.config.show_onboard_services && services.length
+      ? `<section class="onboard-services" aria-label="Services à bord">
+           <div class="extra-heading">
+             <ha-icon icon="mdi:train-car"></ha-icon>
+             <span>Services à bord</span>
+           </div>
+           <div class="service-list">
+             ${services.map(service => {
+               const label = this._escape(service.libelle);
+               const url = String(service.url || '').replace(/\\/g, '');
+               const safeUrl = url.toLowerCase().startsWith('https://') ? this._escape(url) : '';
+               return `<span class="service-item">
+                 ${safeUrl
+                   ? `<img src="${safeUrl}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+                   : '<ha-icon icon="mdi:check-circle-outline"></ha-icon>'}
+                 <span>${label}</span>
+               </span>`;
+             }).join('')}
+           </div>
+         </section>`
+      : '';
+
+    // Informations de circulation distinctes des perturbations Navitia déjà affichées.
+    const trainMessages = Array.isArray(a.train_information)
+      ? a.train_information.filter(
+          message => message && typeof message === 'object' && message.value
+        )
+      : [];
+
+    const trainInformation = this.config.show_train_information && trainMessages.length
+      ? `<section class="train-information" aria-label="Informations du train">
+           <div class="extra-heading">
+             <ha-icon icon="mdi:information-outline"></ha-icon>
+             <span>Informations du train</span>
+           </div>
+           ${trainMessages.map(message => {
+             const category = String(message.category || message.LibelTypeMessage || '').trim();
+             return `<div class="train-message">
+               ${category ? `<span class="message-category">${this._escape(category)}</span>` : ''}
+               <span>${this._escape(message.value)}</span>
+             </div>`;
+           }).join('')}
+         </section>`
+      : '';
+
     return `
       <article class="train-row ${state}">
         <div class="journey">
@@ -607,6 +667,8 @@ class SncfTrainCard extends HTMLElement {
 
         ${disruptionInfo}
         ${disruptionDetails}
+        ${trainInformation}
+        ${onboardServices}
 
       </article>
     `;
@@ -799,6 +861,9 @@ class SncfTrainCard extends HTMLElement {
             t.attributes.train_units,
             t.attributes.train_type,
             t.attributes.train_family,
+            t.attributes.onboard_services,
+            t.attributes.train_information,
+            t.attributes.train_brand,
             t.attributes.duration_minutes,
             t.attributes.route_name,
             t.attributes.direction
@@ -1246,6 +1311,84 @@ class SncfTrainCard extends HTMLElement {
         margin: 5px 0 0;
         white-space: pre-line;
         overflow-wrap: anywhere;
+      }
+
+      .onboard-services,
+      .train-information {
+        margin-top: 9px;
+        padding-top: 8px;
+        border-top: 1px solid var(--divider-color);
+      }
+
+      .extra-heading {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 7px;
+        color: var(--secondary-text-color);
+        font-size: .7rem;
+        font-weight: 750;
+        text-transform: uppercase;
+        letter-spacing: .045em;
+      }
+
+      .extra-heading ha-icon {
+        --mdc-icon-size: 15px;
+        color: var(--accent);
+      }
+
+      .service-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+      }
+
+      .service-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 100%;
+        padding: 5px 8px;
+        border: 1px solid var(--divider-color);
+        border-radius: 9px;
+        background: var(--card-background-color);
+        color: var(--primary-text-color);
+        font-size: .72rem;
+        line-height: 1.25;
+      }
+
+      .service-item img {
+        width: 21px;
+        height: 21px;
+        object-fit: contain;
+        flex: 0 0 21px;
+      }
+
+      .service-item ha-icon {
+        --mdc-icon-size: 18px;
+        color: var(--accent);
+        flex: 0 0 18px;
+      }
+
+      .train-message {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        margin-top: 5px;
+        padding: 7px 9px;
+        border-radius: 8px;
+        background: color-mix(in srgb,var(--sncf-warning-color,var(--warning-color,#f59e0b)) 9%,transparent);
+        font-size: .74rem;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+      }
+
+      .message-category {
+        color: var(--sncf-warning-color,var(--warning-color,#f59e0b));
+        font-size: .62rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: .04em;
       }
 
       .dot {
