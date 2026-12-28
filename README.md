@@ -18,15 +18,15 @@ Elle fournit aussi une **carte Lovelace** prête à l'emploi et un `Blueprint` p
 - 🚃 **Composition du train** : nombre de rames, type de matériel, famille, longueur, nombre de voitures, quand l'information existe.
 - 📅 **Calendrier natif** avec les prochains départs, retard indiqué dans le titre des événements.
 - 🚨 **Alerte/Blueprint** : Être alerté en cas de retard
-- 🎨 **Carte Lovelace `sncf-train-card`** : compte à rebours, barre de progression, statut, voies, matériel, cause des perturbations, et navigation par flèches entre vos trajets.
+- 🎨 **Carte Lovelace `sncf-train-card`** : compte à rebours, barre de progression, statut, voies, matériel, services à bord, informations opérationnelles, arrêts intermédiaires et navigation entre trajets.
 - 🕰️ **Intervalle adaptatif** : mises à jour fréquentes pendant votre plage horaire, espacées le reste du temps pour économiser le quota de l'API.
 - 🩺 **Diagnostics** intégrés (clé API masquée) et ré-authentification guidée si la clé n'est plus valide.
 - ⚙️ **Zéro YAML** : tout se règle depuis l'interface Home Assistant.
 
 > ⚠️ **Limites connues**
 > - Seuls les trajets **sans correspondance** sont conservés.
-> - Les trains supprimés ne sont pas pris en compte.
-> - Les numéros de voie reposent sur un point d'accès non officiel de Gares & Connexions : ils sont fournis « au mieux » et peuvent être absents (`N/A`).
+> - Les suppressions ne sont affichées que si elles sont présentes dans les données reçues.
+> - Les numéros de voie reposent sur un point d'accès non officiel de Gares & Connexions, susceptible de bloquer les requêtes automatisées (HTTP 403). Ils peuvent donc être absents (`N/A`) même lorsqu'ils sont visibles sur le site.
 
 ## Sommaire
 
@@ -166,8 +166,8 @@ Les identifiants exacts dépendent de vos gares : vérifiez-les dans **Outils de
 | `train_family` / `train_type` | Famille et type de matériel (pour un train tracté : `Matériel tracté`, `Locomotive BB 22200`…). |
 | `train_length` | Longueur. |
 | `train_cars` / `train_cars_source` | Nombre de voitures et source de l'information. |
-| `journey_status` | Statut du trajet. |
-| `disruption_cause` / `disruption_effect` / `disruption_message` | Cause, effet et message de la perturbation, quand ils sont connus. |
+| `journey_status` | Statut du trajet (`NO_SERVICE` notamment pour une circulation supprimée). |
+| `disruption_cause` / `disruption_effect` / `disruption_message` | Cause, effet et message de la perturbation, quand ils sont connus. |\n| `train_brand` | Marque commerciale du train, si elle est fournie. |\n| `onboard_services` | Liste des services à bord disponibles, avec leur libellé et leur pictogramme lorsqu'ils sont fournis. |\n| `train_information` | Informations opérationnelles temporaires associées à la circulation. |\n| `intermediate_stops` | Arrêts intermédiaires avec nom, horaire, voie éventuelle et position avant/après la gare de départ suivie. |
 | `departure_stop_id` / `arrival_stop_id` | Identifiants des arrêts. |
 | `departure_uic` / `arrival_uic` | Codes UIC des gares. |
 
@@ -300,7 +300,7 @@ train_lines: 10
 - Un statut : `À l'heure`, `+N min`, `En circulation` ou `Arrivé`. Un retard de plus de 15 minutes passe en rouge, un retard plus court en orange.
 - La cause de la perturbation (ou son message), avec un bloc « Informations complémentaires » dépliable quand le message apporte plus de détails.
 - Un bouton **Voir plus** pour afficher les trains au-delà de `visible_trains`.
-- Un rappel que les trains supprimés ne sont pas pris en compte.
+- Les trains supprimés sont identifiés par le statut **SUPPRIMÉ** ; l'animation et le compte à rebours sont masqués pour ces circulations.\n- Les **services à bord** et les **informations du train** sont présentés dans des sections dépliables indépendantes.\n- Les **arrêts intermédiaires** sont présentés dans une section dépliable, séparés entre les arrêts avant et après la gare de départ suivie.
 
 ### Paramètres de la carte
 
@@ -317,7 +317,7 @@ train_lines: 10
 | `show_platform` | `boolean` | `true` | Voie de départ |
 | `show_arrival_platform` | `boolean` | `true` | Voie d'arrivée |
 | `show_train_units` | `boolean` | `true` | Nombre de rames, quand il est connu |
-| `show_train_type` | `boolean` | `true` | Type de matériel, par exemple `Train tracté · BB 22200` |
+| `show_train_type` | `boolean` | `true` | Type de matériel, par exemple `Train tracté · BB 22200` |\n| `show_onboard_services` | `boolean` | `true` | Afficher ou masquer la section dépliable des services à bord |\n| `show_train_information` | `boolean` | `true` | Afficher ou masquer les informations opérationnelles du train |\n| `show_intermediate_stops` | `boolean` | `true` | Afficher ou masquer la section dépliable des arrêts intermédiaires |
 | `show_duration` | `boolean` | `true` | Durée du trajet |
 | `show_status` | `boolean` | `true` | Statut (à l'heure, retard, en circulation, arrivé) |
 | `train_emoji` | `string` | `mdi:train` | Icône `mdi:` ou emoji affiché sur la barre |
