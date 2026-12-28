@@ -1055,4 +1055,3 @@ def test_station_scheduled_time_converts_all_explicit_offsets():
     assert SncfUpdateCoordinator._station_scheduled_time(
         "20261228T170700"
     ) == datetime(2026, 12, 28, 17, 7)
-
