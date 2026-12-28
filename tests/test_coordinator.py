@@ -1030,3 +1030,29 @@ def test_intermediate_stops_handles_missing_or_invalid_data(hass):
     assert coordinator._intermediate_stops(
         [{"uic": "0087723254"}], "0087723197", "0087723478"
     ) == [{"uic": "0087723254"}]
+
+
+def test_station_scheduled_time_converts_all_explicit_offsets():
+    """Convert aware G&C timestamps to the HA local timezone."""
+    from zoneinfo import ZoneInfo
+
+    paris = ZoneInfo("Europe/Paris")
+    with patch(
+        "custom_components.sncf_trains.coordinator.dt_util.as_local",
+        side_effect=lambda value: value.astimezone(paris),
+    ):
+        # In winter, 16:07 UTC is 17:07 in France.
+        assert SncfUpdateCoordinator._station_scheduled_time(
+            "2026-12-28T16:07:00+00:00"
+        ) == datetime(2026, 12, 28, 17, 7)
+
+        # An explicit +01:00 offset is also converted, not blindly stripped.
+        assert SncfUpdateCoordinator._station_scheduled_time(
+            "2026-12-28T16:07:00+01:00"
+        ) == datetime(2026, 12, 28, 16, 7)
+
+    # Navitia compact values are already local and have no timezone.
+    assert SncfUpdateCoordinator._station_scheduled_time(
+        "20261228T170700"
+    ) == datetime(2026, 12, 28, 17, 7)
+
