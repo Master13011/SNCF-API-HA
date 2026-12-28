@@ -977,11 +977,41 @@ def test_intermediate_stops_excludes_endpoints_and_normalizes_details(hass):
     assert stops == [
         {
             "uic": "0087723254",
+            "before_departure": False,
             "name": "Bourgoin-Jallieu",
             "scheduled_time": "2026-12-28T10:15:00+01:00",
             "actual_time": "2026-12-28T10:17:00+01:00",
             "platform": "B",
         }
+    ]
+
+
+def test_intermediate_stops_marks_stations_before_departure(hass):
+    """Keep the stops before the boarding station distinguishable."""
+    coordinator = SncfUpdateCoordinator(hass, _create_entry())
+
+    stops = coordinator._intermediate_stops(
+        [
+            {"uic": "0087723000", "name": "Lyon Part-Dieu"},
+            {"uic": "0087723197", "name": "Gare de départ"},
+            {"uic": "0087723254", "name": "Bourgoin-Jallieu"},
+            {"uic": "0087723478", "name": "Gare d'arrivée"},
+        ],
+        "0087723197",
+        "0087723478",
+    )
+
+    assert stops == [
+        {
+            "uic": "0087723000",
+            "before_departure": True,
+            "name": "Lyon Part-Dieu",
+        },
+        {
+            "uic": "0087723254",
+            "before_departure": False,
+            "name": "Bourgoin-Jallieu",
+        },
     ]
 
 
