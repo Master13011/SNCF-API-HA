@@ -114,6 +114,20 @@ def _course_detail() -> dict:
     }
 
 
+
+
+@pytest.fixture
+def paris_local_timezone(monkeypatch):
+    """Use the station's local timezone when comparing aware G&C times."""
+    from zoneinfo import ZoneInfo
+
+    paris = ZoneInfo("Europe/Paris")
+    monkeypatch.setattr(
+        "custom_components.sncf_trains.coordinator.dt_util.as_local",
+        lambda value: value.astimezone(paris),
+    )
+
+
 @pytest.fixture
 def coordinator(hass, aioclient_mock, freezer) -> SncfUpdateCoordinator:
     """Freeze time and use the station's local timezone for fixed-date fixtures."""
@@ -227,7 +241,9 @@ def test_departure_with_unusable_journey_time_does_not_match(hass):
     )
 
 
-def test_arrival_matches_train_destination_and_scheduled_time(hass):
+def test_arrival_matches_train_destination_and_scheduled_time(
+    hass, paris_local_timezone
+):
     journey = _journey()
     item = {
         "direction": "Arrival",
@@ -251,7 +267,7 @@ def test_arrival_matches_train_destination_and_scheduled_time(hass):
 
 
 async def test_arrival_platform_uses_destination_station_feed(
-    coordinator, aioclient_mock
+    coordinator, aioclient_mock, paris_local_timezone
 ):
     detail = {
         "JourneyStop": [
@@ -281,7 +297,9 @@ async def test_arrival_platform_uses_destination_station_feed(
     assert journey["arrival_platform_track"] == "9"
 
 
-async def test_inactive_arrival_platform_is_ignored(coordinator, aioclient_mock):
+async def test_inactive_arrival_platform_is_ignored(
+    coordinator, aioclient_mock, paris_local_timezone
+):
     detail = {
         "JourneyStop": [
             {
