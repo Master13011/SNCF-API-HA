@@ -443,7 +443,6 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         return None
 
     @staticmethod
-    @staticmethod
     def _platform_track(value: Any) -> str | None:
         """Normalize a Gares & Connexions platform value.
 
@@ -456,6 +455,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             return track or None
         return None
 
+    @staticmethod
     def _train_number(value: Any) -> str:
         """Normalize train numbers without changing their significant digits.
 
@@ -805,6 +805,12 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             async with session.get(url, timeout=ClientTimeout(total=8)) as response:
                 if response.status == 200:
                     timetable = await response.json(content_type=None)
+                elif response.status == 403:
+                    _LOGGER.warning(
+                        "G&C timetable blocked (HTTP 403) for station %s; "
+                        "platform enrichment is unavailable from this request.",
+                        station_uic,
+                    )
                 else:
                     _LOGGER.debug("G&C timetable HTTP %s", response.status)
         except (TimeoutError, ClientError, ValueError) as err:
