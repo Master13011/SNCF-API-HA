@@ -9,8 +9,8 @@ blueprint:
     remplis.
 
 
-    **Exécuter** envoie la notification pour les trains actuellement en retard ou
-    supprimés. S'il n'y en a aucun, rien n'est envoyé.
+    **Exécuter** envoie la notification pour les trains actuellement en retard,
+    supprimés ou identifiés avec une rame unique. S'il n'y en a aucun, rien n'est envoyé.
   domain: automation
   source_url: https://github.com/Master13011/SNCF-API-HA/blob/main/blueprints/automation/sncf_trains/alerte_train.yaml
   homeassistant:
