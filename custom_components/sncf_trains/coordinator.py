@@ -580,10 +580,16 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         try:
             if len(value) == 15 and value[8] == "T":
                 return datetime.strptime(value, "%Y%m%dT%H%M%S")
-            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-            if parsed.tzinfo is not None:
+            # Gares & Connexions normally returns an explicit station offset
+            # (for example +01:00); that timestamp's wall clock is the local
+            # station timetable and must be compared as-is with Navitia.
+            # A trailing Z, on the other hand, is an absolute UTC timestamp and
+            # must be converted to Home Assistant's local timezone.
+            if value.endswith("Z"):
+                parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
                 return dt_util.as_local(parsed).replace(tzinfo=None)
-            return parsed
+            parsed = datetime.fromisoformat(value)
+            return parsed.replace(tzinfo=None) if parsed.tzinfo else parsed
         except ValueError:
             return None
 
