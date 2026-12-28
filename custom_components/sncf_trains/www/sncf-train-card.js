@@ -27,6 +27,7 @@ class SncfTrainCard extends HTMLElement {
     this._activeDirection = 0;
     this._expanded = {};
     this._openSections = {};
+    this._showIntermediateStops = {};
     this._signature = '';
     this._painted = false;
   }
@@ -605,25 +606,35 @@ class SncfTrainCard extends HTMLElement {
     const intermediateStops = Array.isArray(a.intermediate_stops)
       ? a.intermediate_stops.filter(stop => stop && typeof stop === 'object')
       : [];
+    const stopsBeforeDeparture = intermediateStops.filter(stop => stop.before_departure === true);
+    const stopsAfterDeparture = intermediateStops.filter(stop => stop.before_departure !== true);
+    const stopsVisible = !!this._showIntermediateStops[entity.entity_id];
+    const renderStops = stops => stops.map(stop => {
+      const name = this._escape(stop.name || stop.uic || 'Arrêt');
+      const arrival = stop.scheduled_arrival || stop.scheduled_time || '';
+      const departure = stop.scheduled_departure || '';
+      const actual = stop.actual_arrival || stop.actual_time || '';
+      const times = [arrival && this._time(arrival), departure && this._time(departure)].filter(Boolean);
+      const platform = stop.platform ? ` · Voie ${this._escape(stop.platform)}` : '';
+      return `<li><span class="stop-name">${name}</span><span class="stop-meta">${times.map(t => this._escape(t)).join(' / ')}${platform}</span>${actual && actual !== arrival ? `<span class="stop-actual">Réel : ${this._escape(this._time(actual))}</span>` : ''}</li>`;
+    }).join('');
     const intermediateStopsSection = intermediateStops.length
-      ? `<details class="intermediate-stops collapsible" data-section="stops:${this._escape(entity.entity_id)}" ${this._openSections[`stops:${entity.entity_id}`] ? 'open' : ''}>
-           <summary class="extra-heading">
+      ? `<div class="intermediate-stops-control">
+           <button type="button" class="stops-toggle" data-toggle-stops="${this._escape(entity.entity_id)}" aria-expanded="${stopsVisible}">
              <ha-icon icon="mdi:map-marker-path"></ha-icon>
-             <span>Arrêts intermédiaires (${intermediateStops.length})</span>
-             <ha-icon class="collapse-chevron" icon="mdi:chevron-down"></ha-icon>
-           </summary>
-           <ol class="stop-list">
-             ${intermediateStops.map(stop => {
-               const name = this._escape(stop.name || stop.uic || 'Arrêt');
-               const arrival = stop.scheduled_arrival || stop.scheduled_time || '';
-               const departure = stop.scheduled_departure || '';
-               const actual = stop.actual_arrival || stop.actual_time || '';
-               const times = [arrival && this._time(arrival), departure && this._time(departure)].filter(Boolean);
-               const platform = stop.platform ? ` · Voie ${this._escape(stop.platform)}` : '';
-               return `<li><span class="stop-name">${name}</span><span class="stop-meta">${times.map(t => this._escape(t)).join(' / ')}${platform}</span>${actual && actual !== arrival ? `<span class="stop-actual">Réel : ${this._escape(this._time(actual))}</span>` : ''}</li>`;
-             }).join('')}
-           </ol>
-         </details>`
+             <span>${stopsVisible ? 'Masquer' : 'Afficher'} les arrêts intermédiaires (${intermediateStops.length})</span>
+           </button>
+         </div>
+         <div class="intermediate-stops-content" ${stopsVisible ? '' : 'hidden'}>
+           <details class="intermediate-stops collapsible" data-section="stops:${this._escape(entity.entity_id)}" ${this._openSections[`stops:${entity.entity_id}`] ? 'open' : ''}>
+             <summary class="extra-heading">
+               <span>Arrêts intermédiaires</span>
+               <ha-icon class="collapse-chevron" icon="mdi:chevron-down"></ha-icon>
+             </summary>
+             ${stopsBeforeDeparture.length ? `<section class="stop-group"><h4>Avant votre gare de départ</h4><ol class="stop-list">${renderStops(stopsBeforeDeparture)}</ol></section>` : ''}
+             ${stopsAfterDeparture.length ? `<section class="stop-group"><h4>Après votre gare de départ</h4><ol class="stop-list">${renderStops(stopsAfterDeparture)}</ol></section>` : ''}
+           </details>
+         </div>`
       : '';
 
     return `
@@ -837,6 +848,14 @@ class SncfTrainCard extends HTMLElement {
         (this._activeDirection + 1) % groups.length;
 
       this._updatePanel(groups);
+    });
+
+    panel.querySelectorAll('[data-toggle-stops]').forEach(button => {
+      button.addEventListener('click', () => {
+        const entityId = button.dataset.toggleStops;
+        this._showIntermediateStops[entityId] = !this._showIntermediateStops[entityId];
+        this._updatePanel(groups);
+      });
     });
 
     panel.querySelectorAll('details[data-section]').forEach(details => {
@@ -1383,6 +1402,35 @@ class SncfTrainCard extends HTMLElement {
 
       .collapsible-content {
         padding: 0 0 8px;
+      }
+
+      .intermediate-stops-control {
+        margin-top: 8px;
+      }
+
+      .stops-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 6px 10px;
+        border: 1px solid var(--divider-color);
+        border-radius: 8px;
+        background: var(--ha-card-background, var(--card-background-color));
+        color: var(--primary-text-color);
+        font: inherit;
+        font-size: .78rem;
+        cursor: pointer;
+      }
+
+      .intermediate-stops-content[hidden] {
+        display: none;
+      }
+
+      .stop-group h4 {
+        margin: 8px 0 2px 22px;
+        color: var(--secondary-text-color);
+        font-size: .72rem;
+        font-weight: 600;
       }
 
       .stop-list {
