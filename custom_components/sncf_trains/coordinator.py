@@ -456,7 +456,9 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         return None
 
     @staticmethod
-    def _platform_at_station(source: Any, station_uic: str) -> str | None:
+    def _platform_at_station(
+        source: Any, station_uic: str, *, allow_direct: bool = True
+    ) -> str | None:
         """Return the platform for a station from a timetable or course payload."""
         if not isinstance(source, dict):
             return None
@@ -479,8 +481,11 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 if platform:
                     return platform
 
-        # Some timetable responses expose the platform directly on the item.
-        return SncfUpdateCoordinator._platform_track(source.get("platform"))
+        # Timetable-level platform is the departure platform only. Never use it
+        # as an arrival platform when no matching JourneyStop is available.
+        if allow_direct:
+            return SncfUpdateCoordinator._platform_track(source.get("platform"))
+        return None
 
     @staticmethod
     def _train_number(value: Any) -> str:
@@ -986,8 +991,10 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     arrival_uic = str(arrival_uic).zfill(10) if arrival_uic else None
                     if arrival_uic:
                         arrival_track = self._platform_at_station(
-                            detail, arrival_uic
-                        ) or self._platform_at_station(item, arrival_uic)
+                            detail, arrival_uic, allow_direct=False
+                        ) or self._platform_at_station(
+                            item, arrival_uic, allow_direct=False
+                        )
                         if arrival_track:
                             journey["arrival_platform_track"] = arrival_track
                     composition = detail.get("composition") or {}
