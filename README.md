@@ -188,7 +188,7 @@ L'intégration émet l'événement `sncf_trains_alert` pour les trains affichés
 | `cancelled` | Le train est signalé supprimé. |
 | `restored` | Un train supprimé est rétabli. |
 | `on_time` | Un retard signalé repasse sous le seuil. |
-| `single_unit` | La composition connue indique une seule rame. L'alerte est émise une seule fois tant que la composition reste identique.
+| `single_unit` | La composition connue indique une seule rame. L'alerte est émise une seule fois tant que la composition reste identique. |
 
 Données de l'événement : `type`, `entry_id`, `trip_id`, `device_id`, `trip`, `departure_name`, `arrival_name`, `train_num`, `scheduled_departure`, `departure`, `scheduled_arrival`, `arrival`, `delay_minutes` (le plus grand des deux retards), `departure_delay_minutes`, `arrival_delay_minutes`, `cause`, `train_units` (nombre de rames lorsque la composition est connue).
 
