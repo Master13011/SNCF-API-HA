@@ -188,8 +188,9 @@ L'intégration émet l'événement `sncf_trains_alert` pour les trains affichés
 | `cancelled` | Le train est signalé supprimé. |
 | `restored` | Un train supprimé est rétabli. |
 | `on_time` | Un retard signalé repasse sous le seuil. |
+| `single_unit` | La composition connue indique une seule rame. L'alerte est émise une seule fois tant que la composition reste identique.
 
-Données de l'événement : `type`, `entry_id`, `trip_id`, `device_id`, `trip`, `departure_name`, `arrival_name`, `train_num`, `scheduled_departure`, `departure`, `scheduled_arrival`, `arrival`, `delay_minutes` (le plus grand des deux retards), `departure_delay_minutes`, `arrival_delay_minutes`, `cause`.
+Données de l'événement : `type`, `entry_id`, `trip_id`, `device_id`, `trip`, `departure_name`, `arrival_name`, `train_num`, `scheduled_departure`, `departure`, `scheduled_arrival`, `arrival`, `delay_minutes` (le plus grand des deux retards), `departure_delay_minutes`, `arrival_delay_minutes`, `cause`, `train_units` (nombre de rames lorsque la composition est connue).
 
 > ⚠️ Une suppression n'est signalée que si l'API SNCF ou Gares & Connexions l'indique. Un train retiré sans mention des réponses de l'API ne déclenche pas d'alerte.
 
@@ -214,7 +215,7 @@ Départ : 07:30 → 07:42 (+12 min)
 Arrivée : 09:35 → 09:47 (+12 min)
 ```
 
-L'automatisation envoie la notification au moment où un train change de situation. **Exécuter** envoie les retards et suppressions des trains affichés, ou rien s'il n'y en a pas. Dans ce cas, la cause n'est pas indiquée et le seuil de retard est celui réglé dans le blueprint.
+L'automatisation envoie la notification au moment où un train change de situation. L'option **Un train circule avec une rame unique** est activée par défaut et peut être décochée dans « Quand être prévenu ». Elle repose sur `train_units` : seules les compositions connues avec exactement une rame déclenchent l'alerte ; une composition inconnue ne déclenche rien. La notification n'est répétée que si le train repasse à plusieurs rames puis revient à une rame. **Exécuter** teste les retards, suppressions et rames uniques des trains affichés. Pour les alertes lancées manuellement, la cause n'est pas indiquée et le seuil de retard est celui réglé dans le blueprint.
 
 Pour allumer une lumière ou lancer une autre action, créez votre propre automatisation avec l'événement `sncf_trains_alert`.
 
