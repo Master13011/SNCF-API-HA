@@ -117,7 +117,6 @@ def _course_detail() -> dict:
 @pytest.fixture
 def coordinator(hass, aioclient_mock, freezer) -> SncfUpdateCoordinator:
     """Freeze time and use the station's local timezone for fixed-date fixtures."""
-    hass.config.set_time_zone("Europe/Paris")
     freezer.move_to("2026-11-09T06:00:00+00:00")
     yield SncfUpdateCoordinator(hass, _create_entry())
 
@@ -229,13 +228,12 @@ def test_departure_with_unusable_journey_time_does_not_match(hass):
 
 
 def test_arrival_matches_train_destination_and_scheduled_time(hass):
-    hass.config.set_time_zone("Europe/Paris")
     journey = _journey()
     item = {
         "direction": "Arrival",
         "trainNumber": "860582",
         "uic": "0087391003",
-        "scheduledTime": "2026-11-09T08:01:00+01:00",
+        "scheduledTime": "2026-11-09T08:01:00+00:00",
     }
     assert SncfUpdateCoordinator._matching_arrival(
         journey, item, "0087391003"
@@ -269,7 +267,7 @@ async def test_arrival_platform_uses_destination_station_feed(
         "direction": "Arrival",
         "trainNumber": "860582",
         "uic": "0087391003",
-        "scheduledTime": "2026-11-09T08:01:00+01:00",
+        "scheduledTime": "2026-11-09T08:01:00+00:00",
         "platform": {"track": "9", "isTrackactive": True},
     }
     aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
@@ -298,7 +296,7 @@ async def test_inactive_arrival_platform_is_ignored(coordinator, aioclient_mock)
         "direction": "Arrival",
         "trainNumber": "860582",
         "uic": "0087391003",
-        "scheduledTime": "2026-11-09T08:01:00+01:00",
+        "scheduledTime": "2026-11-09T08:01:00+00:00",
         "platform": {"track": "9", "isTrackactive": False},
     }
     aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
