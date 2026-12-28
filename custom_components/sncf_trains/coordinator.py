@@ -621,7 +621,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             ),
             None,
         )
-        gc_time = (stop or item).get("scheduledTime")
+        gc_time = (stop or {}).get("scheduledTime") or item.get("scheduledTime")
         nav_time = SncfUpdateCoordinator._station_scheduled_time(scheduled)
         gc_dt = SncfUpdateCoordinator._station_scheduled_time(gc_time)
         if nav_time is None or gc_dt is None:
