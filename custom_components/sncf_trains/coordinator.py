@@ -1176,7 +1176,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     ),
                     None,
                 )
-                arrival_uic = journey.get("arrival_uic") or get_stop_uic(
+                arrival_uic = journey.get("arrival_uic") or await self._async_stop_uic(
                     (section or {}).get("to")
                 )
                 arrival_uic = str(arrival_uic).zfill(10) if arrival_uic else None
