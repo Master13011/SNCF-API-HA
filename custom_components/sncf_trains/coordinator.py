@@ -858,9 +858,9 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 if not isinstance(circulation_id, str) or not circulation_id:
                     if self._matching_departure(journey, item, station_uic):
                         self._record_gc_live_status(journey, item)
-                        platform = item.get("platform") or {}
-                        if isinstance(platform, dict) and platform.get("track"):
-                            journey["platform_track"] = str(platform["track"])
+                        platform = self._platform_track(item.get("platform"))
+                        if platform:
+                            journey["platform_track"] = platform
                         break
                     continue
                 key = (station_uic, circulation_id)
@@ -922,9 +922,9 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     ),
                     None,
                 )
-                platform = (stop or match_source).get("platform") or {}
-                if isinstance(platform, dict) and platform.get("track"):
-                    journey["platform_track"] = str(platform["track"])
+                platform = self._platform_track((stop or match_source).get("platform"))
+                if platform:
+                    journey["platform_track"] = platform
                 self._record_gc_live_status(journey, item, stop, match_source)
                 if detail and cached is not None:
                     # A fresh answer replaces the cached cause, even when empty.
@@ -963,13 +963,11 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                             ),
                             None,
                         )
-                        arrival_track = (arrival_stop or {}).get("platform") or {}
-                        if isinstance(arrival_track, dict) and arrival_track.get(
-                            "track"
-                        ):
-                            journey["arrival_platform_track"] = str(
-                                arrival_track["track"]
-                            )
+                        arrival_track = self._platform_track(
+                            (arrival_stop or {}).get("platform")
+                        )
+                        if arrival_track:
+                            journey["arrival_platform_track"] = arrival_track
                     composition = detail.get("composition") or {}
                     elements = (
                         composition.get("element")
