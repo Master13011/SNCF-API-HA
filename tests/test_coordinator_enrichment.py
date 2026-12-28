@@ -306,9 +306,6 @@ async def test_inactive_arrival_platform_is_ignored(coordinator, aioclient_mock)
     aioclient_mock.get(ARRIVALS_URL, json=[arrival])
     journey = _journey()
 
-    aioclient_mock.get(ARRIVALS_URL, json=[])
-
-
     await coordinator._enrich_journeys([journey], STATION)
 
     assert journey["platform_track"] == "B"
