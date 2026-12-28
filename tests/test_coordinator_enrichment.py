@@ -324,7 +324,7 @@ async def test_platform_from_timetable_without_course_id(coordinator, aioclient_
     assert journey["platform_track"] == "5"
     assert journey["arrival_platform_track"] == "7"
     assert "train_cars" not in journey
-    assert aioclient_mock.call_count == 3
+    assert aioclient_mock.call_count == 2
 
 
 async def test_platform_string_from_timetable(coordinator, aioclient_mock):
@@ -453,7 +453,7 @@ async def test_course_request_is_well_formed(coordinator, aioclient_mock):
 
     await coordinator._enrich_journeys([_journey()], STATION)
 
-    assert aioclient_mock.call_count == 2
+    assert aioclient_mock.call_count == 3
     _, url, _, headers = aioclient_mock.mock_calls[-1]
     assert url.path.endswith("/api/course/87686006/circ-1")
     assert url.query["isDeparture"] == "true"
