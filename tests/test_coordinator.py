@@ -856,10 +856,15 @@ async def test_enrichment_survives_departure_and_refreshes_arrival_track(hass):
     }
     session = MagicMock()
     session.get.side_effect = [
+        # Premier refresh : départs, détail incomplet, puis flux arrivées vide.
         response([item]),
         response([{**detail, "JourneyStop": detail["JourneyStop"][:1]}]),
         response([]),
+        # Deuxième refresh : le détail complet fournit la voie d'arrivée.
+        response([item]),
         response([detail]),
+        # Troisième refresh : le cache conserve les données si G&C est indisponible.
+        response([]),
         response([], 503),
         response([], 503),
     ]

@@ -4,7 +4,7 @@ import asyncio
 import logging
 import time
 import unicodedata
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from aiohttp import ClientError, ClientTimeout
@@ -568,6 +568,32 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         return "".join(str(value or "").split()).lstrip("0") or "0"
 
     @staticmethod
+    def _station_scheduled_time(value: Any) -> datetime | None:
+        """Parse schedule values as local wall-clock times at one station.
+
+        Navitia compact values are local station times without a timezone.
+        G&C ISO values may be timezone-aware; convert those to Home Assistant's
+        local timezone before comparing their wall-clock time with Navitia.
+        """
+        if not isinstance(value, str) or not value:
+            return None
+        try:
+            if len(value) == 15 and value[8] == "T":
+                return datetime.strptime(value, "%Y%m%dT%H%M%S")
+            # Gares & Connexions normally returns an explicit station offset
+            # (for example +01:00); that timestamp's wall clock is the local
+            # station timetable and must be compared as-is with Navitia.
+            # A trailing Z, on the other hand, is an absolute UTC timestamp and
+            # must be converted to Home Assistant's local timezone.
+            if value.endswith("Z"):
+                parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+                return dt_util.as_local(parsed).replace(tzinfo=None)
+            parsed = datetime.fromisoformat(value)
+            return parsed.replace(tzinfo=None) if parsed.tzinfo else parsed
+        except ValueError:
+            return None
+
+    @staticmethod
     def _matching_departure(journey: dict, item: dict, station_uic: str) -> bool:
         """Match a train at the selected boarding station and on the same day.
 
@@ -602,17 +628,12 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             ),
             None,
         )
-        gc_time = (stop or item).get("scheduledTime")
-        try:
-            nav_time = parse_datetime(scheduled)
-            gc_dt = datetime.fromisoformat(str(gc_time))
-            if nav_time is None:
-                return False
-            if gc_dt.tzinfo is None:
-                gc_dt = gc_dt.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
-            return abs((nav_time - gc_dt).total_seconds()) <= 20 * 60
-        except (TypeError, ValueError, AttributeError):
+        gc_time = (stop or {}).get("scheduledTime") or item.get("scheduledTime")
+        nav_time = SncfUpdateCoordinator._station_scheduled_time(scheduled)
+        gc_dt = SncfUpdateCoordinator._station_scheduled_time(gc_time)
+        if nav_time is None or gc_dt is None:
             return False
+        return abs((nav_time - gc_dt).total_seconds()) <= 20 * 60
 
     @staticmethod
     def _matching_arrival(
@@ -647,16 +668,13 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         scheduled = section.get("base_arrival_date_time") or journey.get(
             "arrival_date_time"
         )
-        try:
-            nav_time = parse_datetime(scheduled)
-            gc_dt = datetime.fromisoformat(str(item.get("scheduledTime")))
-            if nav_time is None:
-                return False
-            if gc_dt.tzinfo is None:
-                gc_dt = gc_dt.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
-            return abs((nav_time - gc_dt).total_seconds()) <= 20 * 60
-        except (TypeError, ValueError, AttributeError):
+        nav_time = SncfUpdateCoordinator._station_scheduled_time(scheduled)
+        gc_dt = SncfUpdateCoordinator._station_scheduled_time(
+            item.get("scheduledTime")
+        )
+        if nav_time is None or gc_dt is None:
             return False
+        return abs((nav_time - gc_dt).total_seconds()) <= 20 * 60
 
     def _circulation_key(self, journey: dict, station_uic: str) -> tuple | None:
         """Build the key used to look up live train circulation data.
