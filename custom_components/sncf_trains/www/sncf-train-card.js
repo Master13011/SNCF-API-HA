@@ -26,6 +26,7 @@ class SncfTrainCard extends HTMLElement {
     this._renderId = 0;
     this._activeDirection = 0;
     this._expanded = {};
+    this._openSections = {};
     this._signature = '';
     this._painted = false;
   }
@@ -554,25 +555,28 @@ class SncfTrainCard extends HTMLElement {
       : [];
 
     const onboardServices = this.config.show_onboard_services && services.length
-      ? `<section class="onboard-services" aria-label="Services à bord">
-           <div class="extra-heading">
+      ? `<details class="onboard-services collapsible" data-section="services:${this._escape(entity.entity_id)}" ${this._openSections[`services:${entity.entity_id}`] ? 'open' : ''}>
+           <summary class="extra-heading">
              <ha-icon icon="mdi:train-car"></ha-icon>
-             <span>Services à bord</span>
+             <span>Services à bord (${services.length})</span>
+             <ha-icon class="collapse-chevron" icon="mdi:chevron-down"></ha-icon>
+           </summary>
+           <div class="collapsible-content">
+             <div class="service-list">
+               ${services.map(service => {
+                 const label = this._escape(service.libelle);
+                 const url = String(service.url || '').replace(/\\/g, '');
+                 const safeUrl = url.toLowerCase().startsWith('https://') ? this._escape(url) : '';
+                 return `<span class="service-item">
+                   ${safeUrl
+                     ? `<img src="${safeUrl}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+                     : '<ha-icon icon="mdi:check-circle-outline"></ha-icon>'}
+                   <span>${label}</span>
+                 </span>`;
+               }).join('')}
+             </div>
            </div>
-           <div class="service-list">
-             ${services.map(service => {
-               const label = this._escape(service.libelle);
-               const url = String(service.url || '').replace(/\\/g, '');
-               const safeUrl = url.toLowerCase().startsWith('https://') ? this._escape(url) : '';
-               return `<span class="service-item">
-                 ${safeUrl
-                   ? `<img src="${safeUrl}" alt="" loading="lazy" referrerpolicy="no-referrer">`
-                   : '<ha-icon icon="mdi:check-circle-outline"></ha-icon>'}
-                 <span>${label}</span>
-               </span>`;
-             }).join('')}
-           </div>
-         </section>`
+         </details>`
       : '';
 
     // Informations de circulation distinctes des perturbations Navitia déjà affichées.
@@ -596,6 +600,30 @@ class SncfTrainCard extends HTMLElement {
              </div>`;
            }).join('')}
          </section>`
+      : '';
+
+    const intermediateStops = Array.isArray(a.intermediate_stops)
+      ? a.intermediate_stops.filter(stop => stop && typeof stop === 'object')
+      : [];
+    const intermediateStopsSection = intermediateStops.length
+      ? `<details class="intermediate-stops collapsible" data-section="stops:${this._escape(entity.entity_id)}" ${this._openSections[`stops:${entity.entity_id}`] ? 'open' : ''}>
+           <summary class="extra-heading">
+             <ha-icon icon="mdi:map-marker-path"></ha-icon>
+             <span>Arrêts intermédiaires (${intermediateStops.length})</span>
+             <ha-icon class="collapse-chevron" icon="mdi:chevron-down"></ha-icon>
+           </summary>
+           <ol class="stop-list">
+             ${intermediateStops.map(stop => {
+               const name = this._escape(stop.name || stop.uic || 'Arrêt');
+               const arrival = stop.scheduled_arrival || stop.scheduled_time || '';
+               const departure = stop.scheduled_departure || '';
+               const actual = stop.actual_arrival || stop.actual_time || '';
+               const times = [arrival && this._time(arrival), departure && this._time(departure)].filter(Boolean);
+               const platform = stop.platform ? ` · Voie ${this._escape(stop.platform)}` : '';
+               return `<li><span class="stop-name">${name}</span><span class="stop-meta">${times.map(t => this._escape(t)).join(' / ')}${platform}</span>${actual && actual !== arrival ? `<span class="stop-actual">Réel : ${this._escape(this._time(actual))}</span>` : ''}</li>`;
+             }).join('')}
+           </ol>
+         </details>`
       : '';
 
     return `
@@ -669,6 +697,7 @@ class SncfTrainCard extends HTMLElement {
         ${disruptionDetails}
         ${trainInformation}
         ${onboardServices}
+        ${intermediateStopsSection}
 
       </article>
     `;
@@ -810,6 +839,12 @@ class SncfTrainCard extends HTMLElement {
       this._updatePanel(groups);
     });
 
+    panel.querySelectorAll('details[data-section]').forEach(details => {
+      details.addEventListener('toggle', () => {
+        this._openSections[details.dataset.section] = details.open;
+      });
+    });
+
     panel.querySelector('[data-more]')?.addEventListener('click', () => {
       const id = groups[this._activeDirection].deviceId;
 
@@ -863,6 +898,7 @@ class SncfTrainCard extends HTMLElement {
             t.attributes.train_family,
             t.attributes.onboard_services,
             t.attributes.train_information,
+            t.attributes.intermediate_stops,
             t.attributes.train_brand,
             t.attributes.duration_minutes,
             t.attributes.route_name,
@@ -1311,6 +1347,74 @@ class SncfTrainCard extends HTMLElement {
         margin: 5px 0 0;
         white-space: pre-line;
         overflow-wrap: anywhere;
+      }
+
+      .collapsible {
+        display: block;
+        margin-top: 9px;
+        border-top: 1px solid var(--divider-color);
+      }
+
+      .collapsible > summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        margin: 0;
+        padding: 9px 2px 7px;
+        cursor: pointer;
+        text-transform: none;
+        letter-spacing: 0;
+        color: var(--primary-text-color);
+      }
+
+      .collapsible > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .collapse-chevron {
+        margin-left: auto;
+        transition: transform .2s ease;
+      }
+
+      .collapsible[open] .collapse-chevron {
+        transform: rotate(180deg);
+      }
+
+      .collapsible-content {
+        padding: 0 0 8px;
+      }
+
+      .stop-list {
+        list-style: none;
+        margin: 0;
+        padding: 0 0 5px 22px;
+      }
+
+      .stop-list li {
+        display: grid;
+        grid-template-columns: minmax(0,1fr) auto;
+        gap: 2px 8px;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--divider-color);
+        font-size: .75rem;
+      }
+
+      .stop-name {
+        font-weight: 700;
+        overflow-wrap: anywhere;
+      }
+
+      .stop-meta,
+      .stop-actual {
+        color: var(--secondary-text-color);
+        font-size: .7rem;
+        text-align: right;
+      }
+
+      .stop-actual {
+        grid-column: 1 / -1;
+        text-align: left;
       }
 
       .onboard-services,
