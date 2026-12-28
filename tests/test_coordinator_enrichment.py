@@ -23,6 +23,9 @@ TIMETABLE_URL = (
     f"https://www.garesetconnexions.sncf/schedule-table/Departures/{STATION}"
 )
 COURSE_URL = "https://live-portal-back.azurewebsites.net/api/course/87686006/circ-1"
+ARRIVALS_URL = (
+    "https://www.garesetconnexions.sncf/schedule-table/Arrivals/0087391003"
+)
 
 
 def _create_entry(subentries: dict | None = None) -> MagicMock:
@@ -209,6 +212,89 @@ def test_departure_with_unusable_journey_time_does_not_match(hass):
     assert not SncfUpdateCoordinator._matching_departure(
         journey, {"scheduledTime": "2026-11-09T07:06:00"}, STATION
     )
+
+
+def test_arrival_matches_train_destination_and_scheduled_time():
+    journey = _journey()
+    item = {
+        "direction": "Arrival",
+        "trainNumber": "860582",
+        "uic": "0087391003",
+        "scheduledTime": "2026-11-09T08:01:00+00:00",
+    }
+    assert SncfUpdateCoordinator._matching_arrival(
+        journey, item, "0087391003"
+    )
+    assert not SncfUpdateCoordinator._matching_arrival(
+        journey, {**item, "uic": "0087686006"}, "0087391003"
+    )
+    assert not SncfUpdateCoordinator._matching_arrival(
+        journey, {**item, "scheduledTime": "2026-11-10T08:01:00+00:00"},
+        "0087391003",
+    )
+    assert not SncfUpdateCoordinator._matching_arrival(
+        journey, {**item, "trainNumber": "999999"}, "0087391003"
+    )
+
+
+async def test_arrival_platform_uses_destination_station_feed(
+    coordinator, aioclient_mock
+):
+    detail = {
+        "JourneyStop": [
+            {
+                "uic": "87686006",
+                "scheduledTime": "2026-11-09T07:06:00",
+                "platform": {"track": "B"},
+            },
+            {"uic": "87391003", "platform": {"track": ""}},
+        ]
+    }
+    arrival = {
+        "direction": "Arrival",
+        "trainNumber": "860582",
+        "uic": "0087391003",
+        "scheduledTime": "2026-11-09T08:01:00+00:00",
+        "platform": {"track": "9", "isTrackactive": True},
+    }
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
+    aioclient_mock.get(COURSE_URL, json=[detail])
+    aioclient_mock.get(ARRIVALS_URL, json=[arrival])
+    journey = _journey()
+
+    await coordinator._enrich_journeys([journey], STATION)
+
+    assert journey["platform_track"] == "B"
+    assert journey["arrival_platform_track"] == "9"
+
+
+async def test_inactive_arrival_platform_is_ignored(coordinator, aioclient_mock):
+    detail = {
+        "JourneyStop": [
+            {
+                "uic": "87686006",
+                "scheduledTime": "2026-11-09T07:06:00",
+                "platform": {"track": "B"},
+            },
+            {"uic": "87391003", "platform": {"track": ""}},
+        ]
+    }
+    arrival = {
+        "direction": "Arrival",
+        "trainNumber": "860582",
+        "uic": "0087391003",
+        "scheduledTime": "2026-11-09T08:01:00+00:00",
+        "platform": {"track": "9", "isTrackactive": False},
+    }
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
+    aioclient_mock.get(COURSE_URL, json=[detail])
+    aioclient_mock.get(ARRIVALS_URL, json=[arrival])
+    journey = _journey()
+
+    await coordinator._enrich_journeys([journey], STATION)
+
+    assert journey["platform_track"] == "B"
+    assert "arrival_platform_track" not in journey
 
 
 # --- _enrich_journeys --------------------------------------------------------
