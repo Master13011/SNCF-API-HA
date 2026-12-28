@@ -546,6 +546,17 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 stop["scheduled_time"] = source["scheduledTime"]
             if not stop.get("actual_arrival") and source.get("actualTime"):
                 stop["actual_time"] = source["actualTime"]
+            # Gares & Connexions fournit le temps d'arrêt en secondes.
+            # Ne l'exposer que lorsqu'il s'agit d'une valeur numérique valide.
+            downtime = source.get("downtime")
+            try:
+                downtime_seconds = float(downtime)
+            except (TypeError, ValueError):
+                downtime_seconds = 0
+            if downtime_seconds > 0 and downtime_seconds.is_integer():
+                stop["downtime"] = int(downtime_seconds)
+            elif downtime_seconds > 0:
+                stop["downtime"] = downtime_seconds
             platform = SncfUpdateCoordinator._platform_track(source.get("platform"))
             if platform:
                 stop["platform"] = platform
