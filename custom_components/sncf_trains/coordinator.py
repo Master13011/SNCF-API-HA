@@ -888,11 +888,19 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             for item in candidates:
                 circulation_id = item.get("circulationId")
                 if not isinstance(circulation_id, str) or not circulation_id:
-                    if self._matching_departure(journey, item, station_uic):
-                        self._record_gc_live_status(journey, item)
-                        platform = self._platform_track(item.get("platform"))
-                        if platform:
-                            journey["platform_track"] = platform
+                    if not self._matching_departure(journey, item, station_uic):
+                        _LOGGER.debug(
+                            "G&C timetable candidate mismatch for train %s "
+                            "at station %s (scheduledTime=%s)",
+                            number,
+                            station_uic,
+                            item.get("scheduledTime"),
+                        )
+                        continue
+                    self._record_gc_live_status(journey, item)
+                    platform = self._platform_track(item.get("platform"))
+                    if platform:
+                        journey["platform_track"] = platform
 
                         # Sans circulationId, aucun appel au détail n'est possible.
                         # Le timetable peut néanmoins contenir les arrêts et la
@@ -916,8 +924,25 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                             )
                             if arrival_track:
                                 journey["arrival_platform_track"] = arrival_track
-                        break
-                    continue
+                        _LOGGER.debug(
+                            "G&C platform lookup train %s (no circulationId): "
+                            "departure_uic=%s departure_platform=%s "
+                            "arrival_uic=%s arrival_platform=%s JourneyStop=%s",
+                            number,
+                            station_uic,
+                            journey.get("platform_track"),
+                            arrival_uic,
+                            journey.get("arrival_platform_track"),
+                            [
+                                {
+                                    "uic": stop.get("uic"),
+                                    "platform": stop.get("platform"),
+                                }
+                                for stop in (item.get("JourneyStop") or [])
+                                if isinstance(stop, dict)
+                            ],
+                        )
+                    break
                 key = (station_uic, circulation_id)
                 if key not in details_cache:
                     course_url = (
@@ -1018,6 +1043,34 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     )
                     if arrival_track:
                         journey["arrival_platform_track"] = arrival_track
+                _LOGGER.debug(
+                    "G&C platform lookup train %s (circulationId=%s): "
+                    "departure_uic=%s departure_platform=%s "
+                    "arrival_uic=%s arrival_platform=%s "
+                    "detail_stops=%s timetable_stops=%s",
+                    number,
+                    circulation_id,
+                    station_uic,
+                    journey.get("platform_track"),
+                    arrival_uic,
+                    journey.get("arrival_platform_track"),
+                    [
+                        {
+                            "uic": stop.get("uic"),
+                            "platform": stop.get("platform"),
+                        }
+                        for stop in (match_source.get("JourneyStop") or [])
+                        if isinstance(stop, dict)
+                    ],
+                    [
+                        {
+                            "uic": stop.get("uic"),
+                            "platform": stop.get("platform"),
+                        }
+                        for stop in (item.get("JourneyStop") or [])
+                        if isinstance(stop, dict)
+                    ],
+                )
 
                 if detail:
                     composition = detail.get("composition") or {}
