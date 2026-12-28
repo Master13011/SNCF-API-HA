@@ -591,15 +591,16 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         try:
             if len(value) == 15 and value[8] == "T":
                 return datetime.strptime(value, "%Y%m%dT%H%M%S")
-            # G&C may return an explicit station offset (for example
-            # +01:00). In that case, its wall clock is already the local
-            # station timetable and must be preserved. A trailing Z is an
-            # absolute UTC timestamp and must be converted to HA's timezone.
-            if value.endswith("Z"):
-                parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-                return dt_util.as_local(parsed).replace(tzinfo=None)
-            parsed = datetime.fromisoformat(value)
-            return parsed.replace(tzinfo=None) if parsed.tzinfo else parsed
+            # Every timezone-aware ISO value represents an absolute instant.
+            # Convert it to Home Assistant's local timezone before comparing
+            # it with Navitia's naive local station timetable values. This
+            # applies to +00:00, +01:00, Z, and any other explicit offset.
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return (
+                dt_util.as_local(parsed).replace(tzinfo=None)
+                if parsed.tzinfo
+                else parsed
+            )
         except ValueError:
             return None
 
