@@ -4,7 +4,7 @@ import asyncio
 import logging
 import time
 import unicodedata
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from aiohttp import ClientError, ClientTimeout
@@ -611,9 +611,9 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             # Navitia often returns compact datetimes without a timezone offset.
             # Normalize both values before comparing them.
             if nav_time.tzinfo is None:
-                nav_time = nav_time.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+                nav_time = nav_time.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE or timezone.utc)
             if gc_dt.tzinfo is None:
-                gc_dt = gc_dt.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+                gc_dt = gc_dt.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE or timezone.utc)
             return abs((nav_time - gc_dt).total_seconds()) <= 20 * 60
         except (TypeError, ValueError, AttributeError):
             return False
@@ -659,9 +659,9 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             # Navitia often returns compact datetimes without a timezone offset.
             # Normalize both values before comparing them.
             if nav_time.tzinfo is None:
-                nav_time = nav_time.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+                nav_time = nav_time.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE or timezone.utc)
             if gc_dt.tzinfo is None:
-                gc_dt = gc_dt.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+                gc_dt = gc_dt.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE or timezone.utc)
             return abs((nav_time - gc_dt).total_seconds()) <= 20 * 60
         except (TypeError, ValueError, AttributeError):
             return False
