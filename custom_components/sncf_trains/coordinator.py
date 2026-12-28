@@ -971,32 +971,32 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     journey["gc_cause"] = cause
                     journey["gc_message"] = message
 
+                # La voie d'arrivée doit aussi être recherchée lorsque le détail
+                # de circulation est indisponible : le timetable peut déjà
+                # contenir le JourneyStop de la destination du trajet.
+                arrival_uic = journey.get("arrival_uic")
+                if not arrival_uic:
+                    section = next(
+                        (
+                            part
+                            for part in (journey.get("sections") or [])
+                            if isinstance(part, dict)
+                            and part.get("type") == "public_transport"
+                        ),
+                        None,
+                    )
+                    arrival_uic = get_stop_uic((section or {}).get("to"))
+                arrival_uic = str(arrival_uic).zfill(10) if arrival_uic else None
+                if arrival_uic:
+                    arrival_track = self._platform_at_station(
+                        match_source, arrival_uic, allow_direct=False
+                    ) or self._platform_at_station(
+                        item, arrival_uic, allow_direct=False
+                    )
+                    if arrival_track:
+                        journey["arrival_platform_track"] = arrival_track
+
                 if detail:
-                    # L'arrêt d'arrivée est la destination de la section train,
-                    # pas forcément le terminus de la circulation.
-                    arrival_uic = journey.get("arrival_uic")
-                    if not arrival_uic:
-                        # Appel direct (hors boucle principale) : on le déduit de
-                        # la destination de la section train.
-                        section = next(
-                            (
-                                part
-                                for part in (journey.get("sections") or [])
-                                if isinstance(part, dict)
-                                and part.get("type") == "public_transport"
-                            ),
-                            None,
-                        )
-                        arrival_uic = get_stop_uic((section or {}).get("to"))
-                    arrival_uic = str(arrival_uic).zfill(10) if arrival_uic else None
-                    if arrival_uic:
-                        arrival_track = self._platform_at_station(
-                            detail, arrival_uic, allow_direct=False
-                        ) or self._platform_at_station(
-                            item, arrival_uic, allow_direct=False
-                        )
-                        if arrival_track:
-                            journey["arrival_platform_track"] = arrival_track
                     composition = detail.get("composition") or {}
                     elements = (
                         composition.get("element")
