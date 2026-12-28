@@ -967,6 +967,7 @@ def test_intermediate_stops_excludes_endpoints_and_normalizes_details(hass):
                 "name": "Bourgoin-Jallieu",
                 "scheduledTime": "2026-12-28T10:15:00+01:00",
                 "actualTime": "2026-12-28T10:17:00+01:00",
+                "downtime": 120,
                 "platform": {"track": "B"},
             },
             {
@@ -986,6 +987,7 @@ def test_intermediate_stops_excludes_endpoints_and_normalizes_details(hass):
             "name": "Bourgoin-Jallieu",
             "scheduled_time": "2026-12-28T10:15:00+01:00",
             "actual_time": "2026-12-28T10:17:00+01:00",
+            "downtime": 120,
             "platform": "B",
         }
     ]
