@@ -233,7 +233,7 @@ def test_arrival_matches_train_destination_and_scheduled_time(hass):
         "direction": "Arrival",
         "trainNumber": "860582",
         "uic": "0087391003",
-        "scheduledTime": "2026-11-09T08:01:00+00:00",
+        "scheduledTime": "2026-11-09T08:01:00+01:00",
     }
     assert SncfUpdateCoordinator._matching_arrival(
         journey, item, "0087391003"
@@ -267,7 +267,7 @@ async def test_arrival_platform_uses_destination_station_feed(
         "direction": "Arrival",
         "trainNumber": "860582",
         "uic": "0087391003",
-        "scheduledTime": "2026-11-09T08:01:00+00:00",
+        "scheduledTime": "2026-11-09T08:01:00+01:00",
         "platform": {"track": "9", "isTrackactive": True},
     }
     aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
@@ -296,7 +296,7 @@ async def test_inactive_arrival_platform_is_ignored(coordinator, aioclient_mock)
         "direction": "Arrival",
         "trainNumber": "860582",
         "uic": "0087391003",
-        "scheduledTime": "2026-11-09T08:01:00+00:00",
+        "scheduledTime": "2026-11-09T08:01:00+01:00",
         "platform": {"track": "9", "isTrackactive": False},
     }
     aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(circulationId="circ-1")])
