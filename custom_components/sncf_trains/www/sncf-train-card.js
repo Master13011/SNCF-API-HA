@@ -368,28 +368,36 @@ class SncfTrainCard extends HTMLElement {
     const realArr = this._time(a.arrival_time);
 
     const delay = Math.max(0, Number(a.delay_minutes) || 0);
+    const journeyStatus = String(a.journey_status || '').toUpperCase();
+    const cancelled =
+      ['NO_SERVICE', 'CANCELLED', 'CANCELED'].includes(journeyStatus) ||
+      String(a.disruption_effect || '').toUpperCase() === 'NO_SERVICE';
 
-    const running = now >= dep && now < arr;
-    const arrived = now >= arr;
+    const running = !cancelled && now >= dep && now < arr;
+    const arrived = !cancelled && now >= arr;
 
-    // Un train arrivé ne doit plus être présenté comme retardé.
-    const late = !arrived && (delay > 0 || !!a.has_delay);
+    // Un train supprimé ou déjà arrivé ne doit pas être présenté comme retardé.
+    const late = !cancelled && !arrived && (delay > 0 || !!a.has_delay);
 
-    const state = arrived
-      ? 'arrived'
-      : late
-        ? delay > 15 ? 'late severe' : 'late moderate'
-        : running
-          ? 'running'
-          : 'ontime';
+    const state = cancelled
+      ? 'cancelled'
+      : arrived
+        ? 'arrived'
+        : late
+          ? delay > 15 ? 'late severe' : 'late moderate'
+          : running
+            ? 'running'
+            : 'ontime';
 
-    const label = arrived
-      ? 'Arrivé'
-      : late
-        ? delay > 0 ? `+${delay} min` : 'Retard'
-        : running
-          ? 'En circulation'
-          : 'À l’heure';
+    const label = cancelled
+      ? 'SUPPRIMÉ'
+      : arrived
+        ? 'Arrivé'
+        : late
+          ? delay > 0 ? `+${delay} min` : 'Retard'
+          : running
+            ? 'En circulation'
+            : 'À l’heure';
 
     const duration = Number(a.duration_minutes);
 
@@ -406,6 +414,7 @@ class SncfTrainCard extends HTMLElement {
     const showTrain =
       Number.isFinite(dep) &&
       Number.isFinite(arr) &&
+      !cancelled &&
       now >= dep - animationWindow &&
       now < arr;
 
@@ -497,7 +506,7 @@ class SncfTrainCard extends HTMLElement {
     ].filter(Boolean).join('');
 
     const countdown =
-      this.config.show_countdown && now < dep
+      this.config.show_countdown && !cancelled && now < dep
         ? `<span class="countdown" data-departure="${dep}">
              ${this._countdown(dep, now)}
            </span>`
@@ -698,10 +707,7 @@ class SncfTrainCard extends HTMLElement {
         ).join('')}
       </div>
 
-      <p class="cancellation-note">
-        <ha-icon icon="mdi:information-outline"></ha-icon>
-        <span>Les trains supprimés ne sont pas pris en compte.</span>
-      </p>
+
 
       <div class="trains">
         ${
@@ -784,6 +790,8 @@ class SncfTrainCard extends HTMLElement {
             t.attributes.base_arrival_time,
             t.attributes.delay_minutes,
             t.attributes.has_delay,
+            t.attributes.journey_status,
+            t.attributes.disruption_effect,
             t.attributes.disruption_cause,
             t.attributes.disruption_message,
             t.attributes.platform,
@@ -1289,6 +1297,20 @@ class SncfTrainCard extends HTMLElement {
       .arrived .status {
         color: var(--secondary-text-color);
         background: var(--secondary-background-color);
+      }
+
+      .cancelled .status {
+        color: var(--error-color,#e53935);
+        background: color-mix(in srgb,var(--error-color,#e53935) 13%,transparent);
+      }
+
+      .cancelled .status .dot {
+        background: var(--error-color,#e53935);
+      }
+
+      .cancelled .actual {
+        color: var(--secondary-text-color);
+        text-decoration: line-through;
       }
 
       .cancellation-note {

@@ -25,8 +25,8 @@ Elle fournit aussi une **carte Lovelace** prête à l'emploi et un `Blueprint` p
 
 > ⚠️ **Limites connues**
 > - Seuls les trajets **sans correspondance** sont conservés.
-> - Les trains supprimés ne sont pas pris en compte.
-> - Les numéros de voie reposent sur un point d'accès non officiel de Gares & Connexions : ils sont fournis « au mieux » et peuvent être absents (`N/A`).
+> - Les suppressions ne sont affichées que si elles sont présentes dans les données reçues.
+> - Les numéros de voie reposent sur un point d'accès non officiel de Gares & Connexions, susceptible de bloquer les requêtes automatisées (HTTP 403). Ils peuvent donc être absents (`N/A`) même lorsqu'ils sont visibles sur le site.
 
 ## Sommaire
 

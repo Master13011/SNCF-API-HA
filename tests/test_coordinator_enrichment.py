@@ -105,6 +105,25 @@ def coordinator(hass, aioclient_mock) -> SncfUpdateCoordinator:
         yield SncfUpdateCoordinator(hass, _create_entry())
 
 
+# --- platform value normalization -------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ({"track": "B"}, "B"),
+        ({"track": 2}, "2"),
+        ("Voie A", "Voie A"),
+        ("  4  ", "4"),
+        (None, None),
+        ({}, None),
+        ("", None),
+    ],
+)
+def test_platform_track_normalization(value, expected):
+    assert SncfUpdateCoordinator._platform_track(value) == expected
+
+
 # --- _train_number -----------------------------------------------------------
 
 
@@ -206,6 +225,15 @@ async def test_platform_from_timetable_without_course_id(coordinator, aioclient_
     assert aioclient_mock.call_count == 1
 
 
+async def test_platform_string_from_timetable(coordinator, aioclient_mock):
+    aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(platform="Voie B")])
+    journey = _journey()
+
+    await coordinator._enrich_journeys([journey], STATION)
+
+    assert journey["platform_track"] == "Voie B"
+
+
 async def test_leading_zeros_of_train_number_are_ignored(coordinator, aioclient_mock):
     aioclient_mock.get(TIMETABLE_URL, json=[_timetable_item(trainNumber="0860582")])
     journey = _journey()
@@ -213,6 +241,30 @@ async def test_leading_zeros_of_train_number_are_ignored(coordinator, aioclient_
     await coordinator._enrich_journeys([journey], STATION)
 
     assert journey["platform_track"] == "5"
+
+
+async def test_timetable_platform_is_used_when_course_stop_has_no_platform(
+    coordinator, aioclient_mock
+):
+    """Course details can omit platforms that are present in the timetable."""
+    item = _timetable_item(
+        circulationId="circ-1",
+        JourneyStop=[
+            {"uic": "87686006", "platform": {"track": "5"}},
+            {"uic": "87391003", "platform": {"track": "7"}},
+        ],
+    )
+    detail = _course_detail()
+    for stop in detail["JourneyStop"]:
+        stop.pop("platform", None)
+    aioclient_mock.get(TIMETABLE_URL, json=[item])
+    aioclient_mock.get(COURSE_URL, json=[detail])
+    journey = _journey()
+
+    await coordinator._enrich_journeys([journey], STATION)
+
+    assert journey["platform_track"] == "5"
+    assert journey["arrival_platform_track"] == "7"
 
 
 async def test_course_details_add_platforms_and_composition(

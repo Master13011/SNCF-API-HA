@@ -443,6 +443,51 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         return None
 
     @staticmethod
+    def _platform_track(value: Any) -> str | None:
+        """Normalize a Gares & Connexions platform value.
+
+        The live endpoint may return an object ({"track": "B"}) or a plain string.
+        """
+        if isinstance(value, dict):
+            value = value.get("track") or value.get("name") or value.get("label")
+        if isinstance(value, (str, int)):
+            track = str(value).strip()
+            return track or None
+        return None
+
+    @staticmethod
+    def _platform_at_station(
+        source: Any, station_uic: str, *, allow_direct: bool = True
+    ) -> str | None:
+        """Return the platform for a station from a timetable or course payload."""
+        if not isinstance(source, dict):
+            return None
+
+        stops = source.get("JourneyStop")
+        if isinstance(stops, list):
+            stop = next(
+                (
+                    item
+                    for item in stops
+                    if isinstance(item, dict)
+                    and str(item.get("uic", "")).zfill(10) == station_uic
+                ),
+                None,
+            )
+            if stop:
+                platform = SncfUpdateCoordinator._platform_track(
+                    stop.get("platform")
+                )
+                if platform:
+                    return platform
+
+        # Timetable-level platform is the departure platform only. Never use it
+        # as an arrival platform when no matching JourneyStop is available.
+        if allow_direct:
+            return SncfUpdateCoordinator._platform_track(source.get("platform"))
+        return None
+
+    @staticmethod
     def _train_number(value: Any) -> str:
         """Normalize train numbers without changing their significant digits.
 
@@ -792,6 +837,12 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             async with session.get(url, timeout=ClientTimeout(total=8)) as response:
                 if response.status == 200:
                     timetable = await response.json(content_type=None)
+                elif response.status == 403:
+                    _LOGGER.warning(
+                        "G&C timetable blocked (HTTP 403) for station %s; "
+                        "platform enrichment is unavailable from this request.",
+                        station_uic,
+                    )
                 else:
                     _LOGGER.debug("G&C timetable HTTP %s", response.status)
         except (TimeoutError, ClientError, ValueError) as err:
@@ -839,9 +890,9 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 if not isinstance(circulation_id, str) or not circulation_id:
                     if self._matching_departure(journey, item, station_uic):
                         self._record_gc_live_status(journey, item)
-                        platform = item.get("platform") or {}
-                        if isinstance(platform, dict) and platform.get("track"):
-                            journey["platform_track"] = str(platform["track"])
+                        platform = self._platform_track(item.get("platform"))
+                        if platform:
+                            journey["platform_track"] = platform
                         break
                     continue
                 key = (station_uic, circulation_id)
@@ -903,9 +954,13 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     ),
                     None,
                 )
-                platform = (stop or match_source).get("platform") or {}
-                if isinstance(platform, dict) and platform.get("track"):
-                    journey["platform_track"] = str(platform["track"])
+                # The course detail is not always complete: keep the timetable
+                # platform as a fallback when the matching stop has no platform.
+                platform = self._platform_at_station(
+                    match_source, station_uic
+                ) or self._platform_at_station(item, station_uic)
+                if platform:
+                    journey["platform_track"] = platform
                 self._record_gc_live_status(journey, item, stop, match_source)
                 if detail and cached is not None:
                     # A fresh answer replaces the cached cause, even when empty.
@@ -935,22 +990,13 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                         arrival_uic = get_stop_uic((section or {}).get("to"))
                     arrival_uic = str(arrival_uic).zfill(10) if arrival_uic else None
                     if arrival_uic:
-                        arrival_stop = next(
-                            (
-                                stop
-                                for stop in (detail.get("JourneyStop") or [])
-                                if isinstance(stop, dict)
-                                and str(stop.get("uic", "")).zfill(10) == arrival_uic
-                            ),
-                            None,
+                        arrival_track = self._platform_at_station(
+                            detail, arrival_uic, allow_direct=False
+                        ) or self._platform_at_station(
+                            item, arrival_uic, allow_direct=False
                         )
-                        arrival_track = (arrival_stop or {}).get("platform") or {}
-                        if isinstance(arrival_track, dict) and arrival_track.get(
-                            "track"
-                        ):
-                            journey["arrival_platform_track"] = str(
-                                arrival_track["track"]
-                            )
+                        if arrival_track:
+                            journey["arrival_platform_track"] = arrival_track
                     composition = detail.get("composition") or {}
                     elements = (
                         composition.get("element")
