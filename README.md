@@ -171,7 +171,7 @@ Les identifiants exacts dépendent de vos gares : vérifiez-les dans **Outils de
 | `train_brand` | Marque commerciale du train, si elle est fournie. |
 | `onboard_services` | Liste des services à bord disponibles, avec leur libellé et leur pictogramme lorsqu'ils sont fournis. |
 | `train_information` | Informations opérationnelles temporaires associées à la circulation. |
-| `intermediate_stops` | Arrêts intermédiaires avec nom, horaire, voie éventuelle et position avant/après la gare de départ suivie. |
+| `intermediate_stops` | Arrêts intermédiaires avec nom, horaires, voie éventuelle, durée d'arrêt (`downtime`, en secondes) et position avant/après la gare de départ suivie. |
 | `departure_stop_id` / `arrival_stop_id` | Identifiants des arrêts. |
 | `departure_uic` / `arrival_uic` | Codes UIC des gares. |
 
@@ -307,7 +307,7 @@ train_lines: 10
 - Un bouton **Voir plus** pour afficher les trains au-delà de `visible_trains`.
 - Les trains supprimés sont identifiés par le statut **SUPPRIMÉ** ; l'animation et le compte à rebours sont masqués pour ces circulations.
 - Les **services à bord** et les **informations du train** sont présentés dans des sections dépliables indépendantes.
-- Les **arrêts intermédiaires** sont présentés dans une section dépliable, séparés entre les arrêts avant et après la gare de départ suivie.
+- Les **arrêts intermédiaires** sont présentés dans une section dépliable, séparés entre les arrêts avant et après la gare de départ suivie. Lorsque Gares & Connexions fournit la durée d'arrêt, elle est affichée en minutes et secondes (par exemple `Arrêt 1 min` ou `Arrêt 30 s`). Les valeurs nulles ou absentes ne sont pas affichées.
 
 ### Paramètres de la carte
 
