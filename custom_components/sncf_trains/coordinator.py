@@ -902,46 +902,46 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     if platform:
                         journey["platform_track"] = platform
 
-                        # Sans circulationId, aucun appel au détail n'est possible.
-                        # Le timetable peut néanmoins contenir les arrêts et la
-                        # voie de destination dans JourneyStop.
-                        section = next(
-                            (
-                                part
-                                for part in (journey.get("sections") or [])
-                                if isinstance(part, dict)
-                                and part.get("type") == "public_transport"
-                            ),
-                            None,
+                    # Sans circulationId, aucun appel au détail n'est possible.
+                    # Le timetable peut néanmoins contenir les arrêts et la
+                    # voie de destination dans JourneyStop.
+                    section = next(
+                        (
+                            part
+                            for part in (journey.get("sections") or [])
+                            if isinstance(part, dict)
+                            and part.get("type") == "public_transport"
+                        ),
+                        None,
+                    )
+                    arrival_uic = get_stop_uic((section or {}).get("to"))
+                    arrival_uic = (
+                        str(arrival_uic).zfill(10) if arrival_uic else None
+                    )
+                    if arrival_uic:
+                        arrival_track = self._platform_at_station(
+                            item, arrival_uic, allow_direct=False
                         )
-                        arrival_uic = get_stop_uic((section or {}).get("to"))
-                        arrival_uic = (
-                            str(arrival_uic).zfill(10) if arrival_uic else None
-                        )
-                        if arrival_uic:
-                            arrival_track = self._platform_at_station(
-                                item, arrival_uic, allow_direct=False
-                            )
-                            if arrival_track:
-                                journey["arrival_platform_track"] = arrival_track
-                        _LOGGER.debug(
-                            "G&C platform lookup train %s (no circulationId): "
-                            "departure_uic=%s departure_platform=%s "
-                            "arrival_uic=%s arrival_platform=%s JourneyStop=%s",
-                            number,
-                            station_uic,
-                            journey.get("platform_track"),
-                            arrival_uic,
-                            journey.get("arrival_platform_track"),
-                            [
-                                {
-                                    "uic": stop.get("uic"),
-                                    "platform": stop.get("platform"),
-                                }
-                                for stop in (item.get("JourneyStop") or [])
-                                if isinstance(stop, dict)
-                            ],
-                        )
+                        if arrival_track:
+                            journey["arrival_platform_track"] = arrival_track
+                    _LOGGER.debug(
+                        "G&C platform lookup train %s (no circulationId): "
+                        "departure_uic=%s departure_platform=%s "
+                        "arrival_uic=%s arrival_platform=%s JourneyStop=%s",
+                        number,
+                        station_uic,
+                        journey.get("platform_track"),
+                        arrival_uic,
+                        journey.get("arrival_platform_track"),
+                        [
+                            {
+                                "uic": stop.get("uic"),
+                                "platform": stop.get("platform"),
+                            }
+                            for stop in (item.get("JourneyStop") or [])
+                            if isinstance(stop, dict)
+                        ],
+                    )
                     break
                 key = (station_uic, circulation_id)
                 if key not in details_cache:
