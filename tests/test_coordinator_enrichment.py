@@ -115,14 +115,11 @@ def _course_detail() -> dict:
 
 
 @pytest.fixture
-def coordinator(hass, aioclient_mock) -> SncfUpdateCoordinator:
-    """Freeze the clock while the fixed-date example train is still active."""
-    reference_time = dt_util.parse_datetime("2026-11-09T06:00:00+00:00")
-    with patch(
-        "custom_components.sncf_trains.coordinator.dt_util.now",
-        return_value=reference_time,
-    ):
-        yield SncfUpdateCoordinator(hass, _create_entry())
+def coordinator(hass, aioclient_mock, freezer) -> SncfUpdateCoordinator:
+    """Freeze time and use the station's local timezone for fixed-date fixtures."""
+    hass.config.set_time_zone("Europe/Paris")
+    freezer.move_to("2026-11-09T06:00:00+00:00")
+    yield SncfUpdateCoordinator(hass, _create_entry())
 
 
 # --- platform value normalization -------------------------------------------
@@ -231,7 +228,8 @@ def test_departure_with_unusable_journey_time_does_not_match(hass):
     )
 
 
-def test_arrival_matches_train_destination_and_scheduled_time():
+def test_arrival_matches_train_destination_and_scheduled_time(hass):
+    hass.config.set_time_zone("Europe/Paris")
     journey = _journey()
     item = {
         "direction": "Arrival",
@@ -278,9 +276,6 @@ async def test_arrival_platform_uses_destination_station_feed(
     aioclient_mock.get(COURSE_URL, json=[detail])
     aioclient_mock.get(ARRIVALS_URL, json=[arrival])
     journey = _journey()
-
-    aioclient_mock.get(ARRIVALS_URL, json=[])
-
 
     await coordinator._enrich_journeys([journey], STATION)
 
