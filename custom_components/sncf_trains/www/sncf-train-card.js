@@ -563,7 +563,7 @@ class SncfTrainCard extends HTMLElement {
              ${services.map(service => {
                const label = this._escape(service.libelle);
                const url = String(service.url || '');
-               const safeUrl = /^https:\\/\\//i.test(url) ? this._escape(url) : '';
+               const safeUrl = url.toLowerCase().startsWith('https://') ? this._escape(url) : '';
                return `<span class="service-item">
                  ${safeUrl
                    ? `<img src="${safeUrl}" alt="" loading="lazy" referrerpolicy="no-referrer">`
