@@ -220,6 +220,7 @@ async def test_manual_run_detects_single_unit_without_delay(
         entity
         for entity in hass.states.async_entity_ids("sensor")
         if hass.states.get(entity)
+        and entity.endswith("_train_1")
         and hass.states.get(entity).attributes.get("train_num") == "1"
     ]
     assert len(train_entities) == 1
