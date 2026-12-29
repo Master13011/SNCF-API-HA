@@ -2,7 +2,7 @@
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Master13011&repository=SNCF-API-HA&category=integration)
 [![GitHub release](https://img.shields.io/github/v/release/Master13011/SNCF-API-HA)](https://github.com/Master13011/SNCF-API-HA/releases)
-![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.8.2%2B-blue?logo=home-assistant)
+![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.11.0%2B-blue?logo=home-assistant)
 ![Custom Component](https://img.shields.io/badge/Custom%20Component-oui-orange)
 ![Licence](https://img.shields.io/badge/Licence-AGPL--3.0-green)
 
@@ -46,7 +46,7 @@ Elle fournit aussi une **carte Lovelace** prête à l'emploi et un `Blueprint` p
 
 ## Installation
 
-> Nécessite Home Assistant **2025.8.2** ou plus récent.
+> Nécessite Home Assistant **2026.11.0** ou plus récent.
 
 L'intégration est disponible dans HACS (Home Assistant Community Store).
 
@@ -495,7 +495,7 @@ Avant de créer un nouveau ticket de bug :
 
 ## Développement
 
-Compatible avec Home Assistant `2025.8.2+`. Les tests s'exécutent avec **pytest** et `pytest-homeassistant-custom-component`, sans aucun accès réseau (voir [`tests/README.md`](./tests/README.md)) :
+Compatible avec Home Assistant `2026.11+`. Les tests s'exécutent avec **pytest** et `pytest-homeassistant` (voir [`tests/README.md`](./tests/README.md)) :
 
 ```bash
 pip install -r requirements.txt
