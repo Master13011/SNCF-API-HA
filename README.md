@@ -171,7 +171,7 @@ Les identifiants exacts dépendent de vos gares : vérifiez-les dans **Outils de
 | `train_brand` | Marque commerciale du train, si elle est fournie. |
 | `onboard_services` | Liste des services à bord disponibles, avec leur libellé et leur pictogramme lorsqu'ils sont fournis. |
 | `train_information` | Informations opérationnelles temporaires associées à la circulation. |
-| `intermediate_stops` | Arrêts intermédiaires avec nom, horaires, voie éventuelle, durée d'arrêt (`downtime`, en secondes) et position avant/après la gare de départ suivie. |
+| `intermediate_stops` | Arrêts intermédiaires avec nom, horaires, voie éventuelle, durée d'arrêt (`downtime`, en secondes) et position avant/après la gare d’arrivée suivie. |
 | `departure_stop_id` / `arrival_stop_id` | Identifiants des arrêts. |
 | `departure_uic` / `arrival_uic` | Codes UIC des gares. |
 
