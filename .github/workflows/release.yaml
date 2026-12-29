@@ -53,14 +53,14 @@ jobs:
               if path.is_file()
               and "__pycache__" not in path.parts
               and path.suffix not in {".pyc", ".pyo"}
-              and path.name != "sncf_trains.zip"
+              and path.name not in {"sncf_trains.zip", "sncf_trains_ha.zip"}
           )
           names = {path.relative_to(source).as_posix() for path in files}
           missing = required - names
           if missing:
               raise SystemExit(f"Missing required files: {sorted(missing)}")
 
-          output = Path(os.environ["RUNNER_TEMP"]) / "sncf_trains.zip"
+          output = Path(os.environ["RUNNER_TEMP"]) / "sncf_trains_ha.zip"
           with ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
               for path in files:
                   relative = path.relative_to(source).as_posix()
@@ -83,11 +83,9 @@ jobs:
 
       - name: Preserve archive as workflow artifact
         uses: actions/upload-artifact@v7
-      - name: "Upload the ZIP file to the release"
-        uses: softprops/action-gh-release@v3.1.1
         with:
           name: sncf-trains-hacs
-          path: ${{ runner.temp }}/sncf_trains.zip
+          path: ${{ runner.temp }}/sncf_trains_ha.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -97,5 +95,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/sncf_trains.zip" --clobber
-          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' | grep -Fx 'sncf_trains.zip'
+          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/sncf_trains_ha.zip" --clobber
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' | grep -Fx 'sncf_trains_ha.zip'
