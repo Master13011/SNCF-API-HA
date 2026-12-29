@@ -18,7 +18,7 @@ Elle fournit aussi une **carte Lovelace** prête à l'emploi et un `Blueprint` p
 - 🚃 **Composition du train** : nombre de rames, type de matériel, famille, longueur, nombre de voitures, quand l'information existe.
 - 📅 **Calendrier natif** avec les prochains départs, retard indiqué dans le titre des événements.
 - 🚨 **Alerte/Blueprint** : Être alerté en cas de retard
-- 🎨 **Carte Lovelace `sncf-train-card`** : compte à rebours, barre de progression, statut, voies, matériel, services à bord, informations opérationnelles, arrêts intermédiaires et navigation entre trajets.
+- 🎨 **Carte Lovelace `sncf-train-card`** : compte à rebours, barre de progression, statut, voies, matériel, services à bord, informations opérationnelles, arrêts intermédiaires configurables avant et après la gare d'arrivée et navigation entre trajets.
 - 🕰️ **Intervalle adaptatif** : mises à jour fréquentes pendant votre plage horaire, espacées le reste du temps pour économiser le quota de l'API.
 - 🩺 **Diagnostics** intégrés (clé API masquée) et ré-authentification guidée si la clé n'est plus valide.
 - ⚙️ **Zéro YAML** : tout se règle depuis l'interface Home Assistant.
@@ -307,7 +307,7 @@ train_lines: 10
 - Un bouton **Voir plus** pour afficher les trains au-delà de `visible_trains`.
 - Les trains supprimés sont identifiés par le statut **SUPPRIMÉ** ; l'animation et le compte à rebours sont masqués pour ces circulations.
 - Les **services à bord** et les **informations du train** sont présentés dans des sections dépliables indépendantes.
-- Les **arrêts intermédiaires** sont présentés dans une section dépliable, séparés entre les arrêts avant et après la gare de départ suivie. Lorsque Gares & Connexions fournit la durée d'arrêt, elle est affichée en minutes et secondes (par exemple `Arrêt 1 min` ou `Arrêt 30 s`). Les valeurs nulles ou absentes ne sont pas affichées.
+- Les **arrêts intermédiaires** sont présentés dans une section dépliable. Deux options indépendantes permettent de choisir l'affichage des arrêts situés **avant la gare d'arrivée** et de ceux situés **après la gare d'arrivée** suivie. Chaque groupe est filtré séparément et la section indique le nombre d'arrêts effectivement affichés. Les arrêts dont la position par rapport à la gare d'arrivée ne peut pas être déterminée ne sont pas affichés. Lorsque Gares & Connexions fournit la durée d'arrêt, elle est affichée en minutes et secondes (par exemple `Arrêt 1 min` ou `Arrêt 30 s`). Les valeurs nulles ou absentes ne sont pas affichées.
 
 ### Paramètres de la carte
 
@@ -327,16 +327,19 @@ train_lines: 10
 | `show_train_type` | `boolean` | `true` | Type de matériel, par exemple `Train tracté · BB 22200` |
 | `show_onboard_services` | `boolean` | `true` | Afficher ou masquer la section dépliable des services à bord |
 | `show_train_information` | `boolean` | `true` | Afficher ou masquer les informations opérationnelles du train |
-| `show_intermediate_stops` | `boolean` | `true` | Afficher ou masquer la section dépliable des arrêts intermédiaires |
+| `show_stops_before_arrival` | `boolean` | `true` | Afficher ou masquer les arrêts précédant la gare d'arrivée suivie |
+| `show_stops_after_arrival` | `boolean` | `true` | Afficher ou masquer les arrêts suivant la gare d'arrivée suivie |
 | `show_duration` | `boolean` | `true` | Durée du trajet |
 | `show_status` | `boolean` | `true` | Statut (à l'heure, retard, en circulation, arrivé) |
 | `train_emoji` | `string` | `mdi:train` | Icône `mdi:` ou emoji affiché sur la barre |
+
+Les deux options d'arrêts sont également disponibles séparément dans l'éditeur visuel de la carte. Pour les configurations YAML existantes, l'ancien paramètre `show_intermediate_stops` reste pris en charge comme valeur de repli pour les deux nouvelles options lorsqu'elles ne sont pas définies.
 
 <details>
 <summary>ℹ️ Prérequis et limites de la carte</summary>
 
 - Elle lit le registre des entités : elle ne fonctionne que pour les utilisateurs **administrateurs**.
-- Elle ne retient que les capteurs de l'appareil dont l'`entity_id` contient `train` et qui ont les attributs `departure_time` et `arrival_time` : ne renommez pas les capteurs « Train N » en supprimant ce mot.
+- Elle ne retient que les capteurs de l'appareil dont l' `entity_id` contient `train` et qui ont les attributs `departure_time` et `arrival_time` : ne renommez pas les capteurs « Train N » en supprimant ce mot.
 - Les trains arrivés depuis plus de 30 minutes sont masqués.
 - Le libellé « TER » est affiché pour tous les trains.
 
