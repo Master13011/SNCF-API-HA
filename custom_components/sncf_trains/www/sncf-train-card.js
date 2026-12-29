@@ -66,11 +66,19 @@ class SncfTrainCard extends HTMLElement {
       show_train_type: true,
       show_onboard_services: true,
       show_train_information: true,
-      show_intermediate_stops: true,
+      show_stops_before_arrival: true,
+      show_stops_after_arrival: true,
 
       ...config,
       device_id: ids
     };
+
+    // Compatibilité avec les anciennes configurations de la carte.
+    // L'ancienne option globale est reprise pour les deux nouveaux réglages.
+    this.config.show_stops_before_arrival =
+      config.show_stops_before_arrival ?? config.show_intermediate_stops ?? true;
+    this.config.show_stops_after_arrival =
+      config.show_stops_after_arrival ?? config.show_intermediate_stops ?? true;
 
     // Compatibilité avec les anciennes configurations en millisecondes.
     if (Number(this.config.update_interval) >= 5000) {
@@ -152,7 +160,8 @@ class SncfTrainCard extends HTMLElement {
         bool('show_train_type'),
         bool('show_onboard_services'),
         bool('show_train_information'),
-        bool('show_intermediate_stops'),
+        bool('show_stops_before_arrival'),
+        bool('show_stops_after_arrival'),
 
         { name: 'train_emoji', selector: { icon: {} } },
         bool('train_emoji_axial_symmetry')
@@ -177,7 +186,8 @@ class SncfTrainCard extends HTMLElement {
         show_train_type: 'Afficher le matériel roulant',
         show_onboard_services: 'Afficher les services à bord',
         show_train_information: 'Afficher les informations du train',
-        show_intermediate_stops: 'Afficher les arrêts intermédiaires',
+        show_stops_before_arrival: 'Afficher les arrêts précédant la gare d’arrivée',
+        show_stops_after_arrival: 'Afficher les arrêts suivant la gare d’arrivée',
 
         train_emoji: 'Icône du train',
         train_emoji_axial_symmetry: 'Inverser horizontalement le train'
@@ -202,7 +212,8 @@ class SncfTrainCard extends HTMLElement {
       show_train_type: true,
       show_onboard_services: true,
       show_train_information: true,
-      show_intermediate_stops: true
+      show_stops_before_arrival: true,
+      show_stops_after_arrival: true
     };
   }
 
@@ -609,8 +620,13 @@ class SncfTrainCard extends HTMLElement {
     const intermediateStops = Array.isArray(a.intermediate_stops)
       ? a.intermediate_stops.filter(stop => stop && typeof stop === 'object')
       : [];
-    const stopsBeforeDeparture = intermediateStops.filter(stop => stop.before_departure === true);
-    const stopsAfterDeparture = intermediateStops.filter(stop => stop.before_departure !== true);
+    const stopsBeforeArrival = this.config.show_stops_before_arrival
+      ? intermediateStops.filter(stop => stop.before_arrival === true)
+      : [];
+    const stopsAfterArrival = this.config.show_stops_after_arrival
+      ? intermediateStops.filter(stop => stop.before_arrival !== true)
+      : [];
+    const visibleStopsCount = stopsBeforeArrival.length + stopsAfterArrival.length;
     const renderStops = stops => stops.map(stop => {
       const name = this._escape(stop.name || stop.uic || 'Arrêt');
       const arrival = stop.scheduled_arrival || stop.scheduled_time || '';
@@ -624,16 +640,16 @@ class SncfTrainCard extends HTMLElement {
         : '';
       return `<li><span class="stop-name">${name}</span><span class="stop-meta">${times.map(t => this._escape(t)).join(' / ')}${platform}${dwellTime ? this._escape(dwellTime) : ''}</span>${actual && actual !== arrival ? `<span class="stop-actual">Réel : ${this._escape(this._time(actual))}</span>` : ''}</li>`;
     }).join('');
-    const intermediateStopsSection = this.config.show_intermediate_stops && intermediateStops.length
+    const intermediateStopsSection = visibleStopsCount
       ? `<details class="intermediate-stops collapsible" data-section="stops:${this._escape(entity.entity_id)}" ${this._openSections[`stops:${entity.entity_id}`] ? 'open' : ''}>
            <summary class="extra-heading">
              <ha-icon icon="mdi:map-marker-path"></ha-icon>
-             <span>Arrêts intermédiaires (${intermediateStops.length})</span>
+             <span>Arrêts intermédiaires (${visibleStopsCount})</span>
              <ha-icon class="collapse-chevron" icon="mdi:chevron-down"></ha-icon>
            </summary>
            <div class="collapsible-content">
-             ${stopsBeforeDeparture.length ? `<section class="stop-group"><h4>Avant votre gare de départ</h4><ol class="stop-list">${renderStops(stopsBeforeDeparture)}</ol></section>` : ''}
-             ${stopsAfterDeparture.length ? `<section class="stop-group"><h4>Après votre gare de départ</h4><ol class="stop-list">${renderStops(stopsAfterDeparture)}</ol></section>` : ''}
+             ${stopsBeforeArrival.length ? `<section class="stop-group"><h4>Avant votre gare d’arrivée</h4><ol class="stop-list">${renderStops(stopsBeforeArrival)}</ol></section>` : ''}
+             ${stopsAfterArrival.length ? `<section class="stop-group"><h4>Après votre gare d’arrivée</h4><ol class="stop-list">${renderStops(stopsAfterArrival)}</ol></section>` : ''}
            </div>
          </details>`
       : '';
