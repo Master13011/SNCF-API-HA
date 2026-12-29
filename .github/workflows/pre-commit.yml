@@ -23,7 +23,7 @@ jobs:
       - name: Configuration de Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version: "3.14"
       - name: Installation de pre-commit
         run: python -m pip install pre-commit
       - name: Exécution des hooks
