@@ -7,7 +7,7 @@ Ils sont placés dans le dossier `tests/` et s'exécutent avec **pytest** et `py
 
 - **Aucun accès réseau** : l'API SNCF (Navitia) et les services Gares & Connexions sont simulés avec `aioclient_mock` ou des `AsyncMock`.
 - Les dates sont fixées dans les tests (ex. `20261109T070600`, ou `dt_util.now` remplacé) pour des résultats reproductibles.
-- Une fixture `autouse` (`conftest.py`) active le chargement de l'intégration personnalisée dans chaque test.
+- Dans `test_coordinator_enrichment.py`, une fixture `autouse` fournit une réponse vide au flux facultatif des arrivées lorsqu'un test ne le configure pas explicitement.
 - Dans `test_config_flow.py`, le setup de l'intégration est neutralisé (la dépendance `frontend` ne peut pas être chargée dans l'environnement de test).
 - Exécution automatique via GitHub Actions (`.github/workflows/tests.yml`).
 
@@ -52,6 +52,7 @@ pytest -q
 | Nouvelles tentatives | Après `RuntimeError` (2 échecs puis succès), `TimeoutError` ou `ClientError` : nouvelle tentative avec pause de 2 s. |
 | `_build_datetime_param` | Heure de début du jour même si la plage n'est pas passée, du lendemain sinon. |
 | `_adjust_update_interval` | Intervalle rapide dans la plage horaire, dans l'heure qui la précède et pour une plage à cheval sur minuit ; intervalle lent en dehors. |
+| Arrêts intermédiaires et horaires | Exclusion des gares de départ et d'arrivée, normalisation des horaires, voies et durées d'arrêt ; distinction des arrêts avant/après la gare suivie ; conversion des heures avec décalage explicite. |
 
 ### `test_coordinator_enrichment.py` — enrichissement Gares & Connexions
 
@@ -59,10 +60,11 @@ pytest -q
 |---|---|
 | `_train_number` | Normalisation du numéro (zéros initiaux, espaces, entier, vide ou `None` → `"0"`). |
 | `_matching_departure` | Rapprochement horaire à ±20 minutes ; gestion du suffixe UTC ; utilisation de l'arrêt de la gare choisie ; horaire théorique (et non réel) pour un train en retard ; heures inutilisables → pas de correspondance. |
-| Voie | Voie lue dans l'horaire sans identifiant de circulation ; zéros initiaux ignorés. |
-| Détail de circulation | Voies de départ et d'arrivée, composition, nombre d'unités et de voitures (source « catalogue »), famille et type de matériel, longueur ; requête bien formée (chemin, `isDeparture=true`, en-tête `x-environment: PROD`). |
-| Robustesse | Une seule requête par circulation ; repli sur l'horaire si le détail est indisponible (404), vide ou en erreur réseau ; train à une autre heure non associé ; second candidat utilisé si le premier ne correspond pas ; numéro inconnu, erreur HTTP, format inattendu et éléments mal formés ignorés. |
-| Gare d'embarquement | Enrichissement par gare (identifiants `stop_area` et `stop_point`) ; code UIC préfixé de zéros résolu ; origine administrative sans UIC ou trajet sans section de transport non enrichis ; l'échec de l'enrichissement ne casse pas la mise à jour ; aucun enrichissement sans trajet. |
+| Voies | Voie de départ lue dans l'horaire ou le détail ; voie d'arrivée prise dans le détail ou le tableau des arrivées de la gare de destination ; voie d'arrivée inactive ignorée ; zéros initiaux des identifiants normalisés. |
+| Correspondance des arrivées | Rapprochement par numéro de train, gare de destination et horaire prévu ; les arrivées d'une autre gare, d'un autre jour ou d'un autre train ne correspondent pas. |
+| Détail de circulation | Composition, nombre d'unités et de voitures (source « catalogue »), famille/type de matériel et longueur ; services à bord, marque, informations opérationnelles et arrêts intermédiaires ; requête bien formée (chemin, `isDeparture=true`, en-tête `x-environment: PROD`). |
+| Robustesse | Une seule requête de détail par circulation ; repli sur l'horaire si le détail est indisponible (404), vide ou en erreur réseau ; train à une autre heure non associé ; second candidat utilisé si le premier ne correspond pas ; numéro inconnu, erreur HTTP, format inattendu et éléments mal formés ignorés. |
+| Retards et suppressions G&C | Retard lu depuis `informationStatus.delay` ou calculé depuis les heures réelles ; détection des libellés de suppression ; décalage des horaires théoriques sans remplacer les horaires temps réel déjà fournis par Navitia. |
 | Cause G&C | Cause conservée si le flux est indisponible ; effacée dès qu'elle n'est plus publiée. |
 | `_async_setup` | Le client API est construit avec la clé de l'entrée. |
 
@@ -90,7 +92,7 @@ pytest -q
 | Création | Autant de capteurs « train » que configuré, même avec moins de trajets disponibles ; un capteur « ligne » ; pas d'erreur sans trajet ; un capteur vide est rempli à la mise à jour suivante. |
 | `get_transport_section` | Section de transport trouvée parmi les sections de marche ; repli sur la première section ; trajet mal formé → `{}`. |
 | `SncfJourneySensor` | Nombre de trajets configurés, attributs d'intervalles, appareil ; suit le coordinateur. |
-| `SncfTrainSensor` | Nom, `unique_id` et appareil ; état = heure de départ théorique ; attributs d'un train à l'heure (horaires, retard, durée, arrêts, direction, modes, numéro) et en retard (10 min, statut) ; `N/A` pour les données d'enrichissement inconnues ; voies, composition et matériel exposés ; résumé de perturbation ; capteur vidé si le trajet disparaît ; données de sous-entrée manquantes tolérées. |
+| `SncfTrainSensor` | Nom, `unique_id` et appareil ; état = heure de départ théorique ; attributs d'un train à l'heure (horaires, retard, durée, arrêts, direction, modes, numéro) et en retard (10 min, statut) ; `N/A` pour les données d'enrichissement inconnues ; voies, composition et matériel, services à bord, informations du train et marque exposés ; résumé de perturbation ; capteur vidé si le trajet disparaît ; données de sous-entrée manquantes tolérées. |
 | `SncfAllTrainsLineSensor` | Identité (même appareil que les trains) ; agrégation des horaires et retards (`"0; 5"`) ; `has_delay` ; ligne sans trajet ; trajets mal formés ignorés ; suit le coordinateur. |
 
 ### `test_calendar.py` — calendrier
@@ -118,7 +120,7 @@ pytest -q
 | `test_end_to_end.py` | Intégration complète avec API simulée : trains directs, capteur de quota, pause et `429`, `no_solution`, prochain train, cycle des alertes, absence d'alerte répétée ou théorique. |
 | `test_quota.py` | Fenêtre de 24 h, `Retry-After`, persistance. |
 | `test_station_migration.py` | Conversion des anciens identifiants de gare par code UIC. |
-| `test_blueprint.py` | Le blueprint est chargé par Home Assistant et exécute ses actions. |
+| `test_blueprint.py` | Le blueprint est chargé et envoie les notifications automatiques et manuelles ; filtrage des trajets/trains et des types d'alerte ; alertes de retard, suppression et retour à la normale ; rame unique signalée une seule fois jusqu'à un changement de composition ; composition inconnue ignorée. |
 | `test_error_paths.py` | Échecs de l'API, formulaires de clé et reconfiguration d'un trajet. |
 
 ### `test_init.py` — installation et migration
