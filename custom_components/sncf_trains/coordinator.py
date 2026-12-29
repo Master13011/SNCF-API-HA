@@ -4,7 +4,7 @@ import asyncio
 import logging
 import time
 import unicodedata
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any
 
 from aiohttp import ClientError, ClientTimeout
@@ -476,9 +476,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 None,
             )
             if stop:
-                platform = SncfUpdateCoordinator._platform_track(
-                    stop.get("platform")
-                )
+                platform = SncfUpdateCoordinator._platform_track(stop.get("platform"))
                 if platform:
                     return platform
 
@@ -520,13 +518,19 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 continue
             if uic:
                 seen.add(uic)
-            name = next((
-                source.get(key) for key in (
-                    "name", "stopName", "stationName", "stopAreaName",
-                    "stopPointName", "label"
-                )
-                if isinstance(source.get(key), str) and source.get(key).strip()
-            ), None)
+            name: str | None = None
+            for key in (
+                "name",
+                "stopName",
+                "stationName",
+                "stopAreaName",
+                "stopPointName",
+                "label",
+            ):
+                value = source.get(key)
+                if isinstance(value, str) and value.strip():
+                    name = value.strip()
+                    break
             stop: dict[str, Any] = {}
             if uic:
                 stop["uic"] = uic
@@ -535,10 +539,30 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             if name:
                 stop["name"] = name.strip()
             for output, keys in (
-                ("scheduled_arrival", ("scheduledArrivalTime", "scheduledArrival", "arrivalScheduledTime")),
-                ("scheduled_departure", ("scheduledDepartureTime", "scheduledDeparture", "departureScheduledTime")),
-                ("actual_arrival", ("actualArrivalTime", "actualArrival", "arrivalActualTime")),
-                ("actual_departure", ("actualDepartureTime", "actualDeparture", "departureActualTime")),
+                (
+                    "scheduled_arrival",
+                    (
+                        "scheduledArrivalTime",
+                        "scheduledArrival",
+                        "arrivalScheduledTime",
+                    ),
+                ),
+                (
+                    "scheduled_departure",
+                    (
+                        "scheduledDepartureTime",
+                        "scheduledDeparture",
+                        "departureScheduledTime",
+                    ),
+                ),
+                (
+                    "actual_arrival",
+                    ("actualArrivalTime", "actualArrival", "arrivalActualTime"),
+                ),
+                (
+                    "actual_departure",
+                    ("actualDepartureTime", "actualDeparture", "departureActualTime"),
+                ),
             ):
                 value = next((source.get(key) for key in keys if source.get(key)), None)
                 if value:
@@ -550,9 +574,12 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             # Gares & Connexions fournit le temps d'arrêt en secondes.
             # Ne l'exposer que lorsqu'il s'agit d'une valeur numérique valide.
             downtime = source.get("downtime")
-            try:
-                downtime_seconds = float(downtime)
-            except (TypeError, ValueError):
+            if isinstance(downtime, (int, float, str)):
+                try:
+                    downtime_seconds = float(downtime)
+                except ValueError:
+                    downtime_seconds = 0
+            else:
                 downtime_seconds = 0
             if downtime_seconds > 0 and downtime_seconds.is_integer():
                 stop["downtime"] = int(downtime_seconds)
@@ -596,7 +623,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             # Convert it to Home Assistant's local timezone before comparing
             # it with Navitia's naive local station timetable values. This
             # applies to +00:00, +01:00, Z, and any other explicit offset.
-            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            parsed = datetime.fromisoformat(value)
             return (
                 dt_util.as_local(parsed).replace(tzinfo=None)
                 if parsed.tzinfo
@@ -665,9 +692,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         return abs((nav_time - gc_dt).total_seconds()) <= 20 * 60
 
     @staticmethod
-    def _matching_arrival(
-        journey: dict, item: dict, arrival_uic: str
-    ) -> bool:
+    def _matching_arrival(journey: dict, item: dict, arrival_uic: str) -> bool:
         """Match a Gares & Connexions arrival to the journey destination.
 
         Train number, destination UIC, direction and scheduled arrival time are
@@ -698,9 +723,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             "arrival_date_time"
         )
         nav_time = SncfUpdateCoordinator._station_scheduled_time(scheduled)
-        gc_dt = SncfUpdateCoordinator._station_scheduled_time(
-            item.get("scheduledTime")
-        )
+        gc_dt = SncfUpdateCoordinator._station_scheduled_time(item.get("scheduledTime"))
         if nav_time is None or gc_dt is None:
             return False
         return abs((nav_time - gc_dt).total_seconds()) <= 20 * 60
@@ -789,7 +812,10 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                 ).upper()
                 if not unicodedata.combining(char)
             )
-            cancelled = any(w in normalized for w in ("SUPPR", "ANNUL", "CANCEL"))
+            cancelled = any(
+                marker in normalized
+                for marker in ("SUPPR", "ANNUL", "CANCEL", "NO_SERVICE")
+            )
 
             delay = None
             raw_delay = info.get("delay")
@@ -967,9 +993,8 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     "train_brand",
                     "intermediate_stops",
                 ):
-                    if (
-                        journey.get(field) not in (None, "", "N/A")
-                        and (not isinstance(journey.get(field), list) or journey[field])
+                    if journey.get(field) not in (None, "", "N/A") and (
+                        not isinstance(journey.get(field), list) or journey[field]
                     ):
                         fields[field] = journey[field]
                     elif field in fields:
@@ -1079,9 +1104,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                         None,
                     )
                     arrival_uic = get_stop_uic((section or {}).get("to"))
-                    arrival_uic = (
-                        str(arrival_uic).zfill(10) if arrival_uic else None
-                    )
+                    arrival_uic = str(arrival_uic).zfill(10) if arrival_uic else None
                     intermediate_stops = self._intermediate_stops(
                         item.get("JourneyStop"), str(station_uic).zfill(10), arrival_uic
                     )
@@ -1269,9 +1292,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
 
                     information = detail.get("shortTermInformations")
                     if isinstance(information, list):
-                        journey["train_information"] = gc_train_information(
-                            information
-                        )
+                        journey["train_information"] = gc_train_information(information)
 
                     if detail.get("brand"):
                         journey["train_brand"] = detail["brand"]
