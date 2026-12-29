@@ -624,7 +624,7 @@ class SncfTrainCard extends HTMLElement {
       ? intermediateStops.filter(stop => stop.before_arrival === true)
       : [];
     const stopsAfterArrival = this.config.show_stops_after_arrival
-      ? intermediateStops.filter(stop => stop.before_arrival !== true)
+      ? intermediateStops.filter(stop => stop.before_arrival === false)
       : [];
     const visibleStopsCount = stopsBeforeArrival.length + stopsAfterArrival.length;
     const renderStops = stops => stops.map(stop => {
