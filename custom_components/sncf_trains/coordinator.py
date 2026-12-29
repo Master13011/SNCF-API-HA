@@ -497,13 +497,13 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             return []
         stops: list[dict[str, Any]] = []
         seen: set[str] = set()
-        departure_index = next(
+        arrival_index = next(
             (
                 index
                 for index, source in enumerate(sources)
                 if isinstance(source, dict)
                 and source.get("uic")
-                and str(source["uic"]).zfill(10) == departure_uic
+                and str(source["uic"]).zfill(10) == arrival_uic
             ),
             None,
         )
@@ -534,8 +534,8 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
             stop: dict[str, Any] = {}
             if uic:
                 stop["uic"] = uic
-            if departure_index is not None:
-                stop["before_departure"] = index < departure_index
+            if arrival_index is not None:
+                stop["before_arrival"] = index < arrival_index
             if name:
                 stop["name"] = name.strip()
             for output, keys in (
