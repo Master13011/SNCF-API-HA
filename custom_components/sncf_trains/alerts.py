@@ -254,6 +254,4 @@ class TripAlerts:
         if kind is not None:
             self.hass.bus.async_fire(EVENT_ALERT, {**event_data, "type": kind})
         if single_unit_alert:
-            self.hass.bus.async_fire(
-                EVENT_ALERT, {**event_data, "type": "single_unit"}
-            )
+            self.hass.bus.async_fire(EVENT_ALERT, {**event_data, "type": "single_unit"})
