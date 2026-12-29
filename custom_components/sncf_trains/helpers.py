@@ -248,9 +248,16 @@ def gc_train_information(information: Any) -> list[dict[str, Any]]:
         {
             key: value
             for key, value in message.items()
-            if key in (
-                "value", "source", "category", "startdate", "enddate",
-                "typeImpact", "LibelTypeMessage", "contentLanguage",
+            if key
+            in (
+                "value",
+                "source",
+                "category",
+                "startdate",
+                "enddate",
+                "typeImpact",
+                "LibelTypeMessage",
+                "contentLanguage",
             )
             and value not in (None, "")
         }
