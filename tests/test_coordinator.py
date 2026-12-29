@@ -1003,6 +1003,7 @@ def test_intermediate_stops_marks_stations_around_arrival(hass):
             {"uic": "0087723197", "name": "Gare de départ"},
             {"uic": "0087723254", "name": "Bourgoin-Jallieu"},
             {"uic": "0087723478", "name": "Gare d'arrivée"},
+            {"uic": "0087724000", "name": "Valence TGV"},
         ],
         "0087723197",
         "0087723478",
@@ -1018,6 +1019,11 @@ def test_intermediate_stops_marks_stations_around_arrival(hass):
             "uic": "0087723254",
             "before_arrival": True,
             "name": "Bourgoin-Jallieu",
+        },
+        {
+            "uic": "0087724000",
+            "before_arrival": False,
+            "name": "Valence TGV",
         },
     ]
 
