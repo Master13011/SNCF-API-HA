@@ -770,7 +770,9 @@ def test_gc_live_status_delay_from_actual_time_when_no_delay_field(suffix):
     assert live["delay"] == 5 and live["cancelled"] is False
 
 
-@pytest.mark.parametrize("label", ["SUPPRIME", "Supprimé", "ANNULE", "CANCELLED"])
+@pytest.mark.parametrize(
+    "label", ["SUPPRIME", "Supprimé", "ANNULE", "CANCELLED", "NO_SERVICE"]
+)
 def test_gc_live_status_detects_cancellation(label):
     live = SncfUpdateCoordinator._gc_live_status(
         {"informationStatus": {"trainStatus": label, "delay": 0}}
