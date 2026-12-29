@@ -34,6 +34,7 @@ from .const import (
 )
 from .helpers import (
     gc_disruption_info,
+    gc_train_information,
     get_stop_uic,
     get_train_num,
     is_cancelled,
@@ -1268,20 +1269,9 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
 
                     information = detail.get("shortTermInformations")
                     if isinstance(information, list):
-                        journey["train_information"] = [
-                            {
-                                key: value
-                                for key, value in message.items()
-                                if key in (
-                                    "value", "source", "category", "startdate",
-                                    "enddate", "typeImpact", "LibelTypeMessage",
-                                    "contentLanguage",
-                                )
-                                and value not in (None, "")
-                            }
-                            for message in information
-                            if isinstance(message, dict) and message.get("value")
-                        ]
+                        journey["train_information"] = gc_train_information(
+                            information
+                        )
 
                     if detail.get("brand"):
                         journey["train_brand"] = detail["brand"]
