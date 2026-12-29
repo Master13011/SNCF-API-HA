@@ -1,0 +1,30 @@
+name: Pre-commit
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  pre-commit:
+    name: Vérifications de format et de cohérence
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout du dépôt
+        uses: actions/checkout@v7
+      - name: Configuration de Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Installation de pre-commit
+        run: python -m pip install pre-commit
+      - name: Exécution des hooks
+        run: pre-commit run --all-files --show-diff-on-failure

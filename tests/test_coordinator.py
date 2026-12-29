@@ -856,10 +856,15 @@ async def test_enrichment_survives_departure_and_refreshes_arrival_track(hass):
     }
     session = MagicMock()
     session.get.side_effect = [
+        # Premier refresh : départs, détail incomplet, puis flux arrivées vide.
         response([item]),
         response([{**detail, "JourneyStop": detail["JourneyStop"][:1]}]),
         response([]),
+        # Deuxième refresh : le détail complet fournit la voie d'arrivée.
+        response([item]),
         response([detail]),
+        # Troisième refresh : le cache conserve les données si G&C est indisponible.
+        response([]),
         response([], 503),
         response([], 503),
     ]
@@ -944,3 +949,115 @@ async def test_no_update_failed_if_one_trip_answers(hass, responses):
         data = await coordinator._async_update_data()
 
     assert "a" in data
+
+
+def test_intermediate_stops_excludes_endpoints_and_normalizes_details(hass):
+    """Expose only the intermediate stations with available timetable data."""
+    coordinator = SncfUpdateCoordinator(hass, _create_entry())
+
+    stops = coordinator._intermediate_stops(
+        [
+            {
+                "uic": "0087723197",
+                "name": "Gare de départ",
+                "scheduledTime": "2026-12-28T10:00:00+01:00",
+            },
+            {
+                "uic": "0087723254",
+                "name": "Bourgoin-Jallieu",
+                "scheduledTime": "2026-12-28T10:15:00+01:00",
+                "actualTime": "2026-12-28T10:17:00+01:00",
+                "downtime": 120,
+                "platform": {"track": "B"},
+            },
+            {
+                "uic": "0087723478",
+                "name": "Gare d'arrivée",
+                "scheduledTime": "2026-12-28T10:30:00+01:00",
+            },
+        ],
+        "0087723197",
+        "0087723478",
+    )
+
+    assert stops == [
+        {
+            "uic": "0087723254",
+            "before_arrival": True,
+            "name": "Bourgoin-Jallieu",
+            "scheduled_time": "2026-12-28T10:15:00+01:00",
+            "actual_time": "2026-12-28T10:17:00+01:00",
+            "downtime": 120,
+            "platform": "B",
+        }
+    ]
+
+
+def test_intermediate_stops_marks_stations_around_arrival(hass):
+    """Keep stops before and after the destination distinguishable."""
+    coordinator = SncfUpdateCoordinator(hass, _create_entry())
+
+    stops = coordinator._intermediate_stops(
+        [
+            {"uic": "0087723000", "name": "Lyon Part-Dieu"},
+            {"uic": "0087723197", "name": "Gare de départ"},
+            {"uic": "0087723254", "name": "Bourgoin-Jallieu"},
+            {"uic": "0087723478", "name": "Gare d'arrivée"},
+            {"uic": "0087724000", "name": "Valence TGV"},
+        ],
+        "0087723197",
+        "0087723478",
+    )
+
+    assert stops == [
+        {
+            "uic": "0087723000",
+            "before_arrival": True,
+            "name": "Lyon Part-Dieu",
+        },
+        {
+            "uic": "0087723254",
+            "before_arrival": True,
+            "name": "Bourgoin-Jallieu",
+        },
+        {
+            "uic": "0087724000",
+            "before_arrival": False,
+            "name": "Valence TGV",
+        },
+    ]
+
+
+def test_intermediate_stops_handles_missing_or_invalid_data(hass):
+    """Missing course stops do not break journey enrichment."""
+    coordinator = SncfUpdateCoordinator(hass, _create_entry())
+
+    assert coordinator._intermediate_stops(None, "0087723197", "0087723478") == []
+    assert coordinator._intermediate_stops(
+        [{"uic": "0087723254"}], "0087723197", "0087723478"
+    ) == [{"uic": "0087723254"}]
+
+
+def test_station_scheduled_time_converts_all_explicit_offsets():
+    """Convert aware G&C timestamps to the HA local timezone."""
+    from zoneinfo import ZoneInfo
+
+    paris = ZoneInfo("Europe/Paris")
+    with patch(
+        "custom_components.sncf_trains.coordinator.dt_util.as_local",
+        side_effect=lambda value: value.astimezone(paris),
+    ):
+        # In winter, 16:07 UTC is 17:07 in France.
+        assert SncfUpdateCoordinator._station_scheduled_time(
+            "2026-12-28T16:07:00+00:00"
+        ) == datetime(2026, 12, 28, 17, 7)
+
+        # An explicit +01:00 offset is also converted, not blindly stripped.
+        assert SncfUpdateCoordinator._station_scheduled_time(
+            "2026-12-28T16:07:00+01:00"
+        ) == datetime(2026, 12, 28, 16, 7)
+
+    # Navitia compact values are already local and have no timezone.
+    assert SncfUpdateCoordinator._station_scheduled_time(
+        "20261228T170700"
+    ) == datetime(2026, 12, 28, 17, 7)

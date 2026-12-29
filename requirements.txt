@@ -1,5 +1,5 @@
 colorlog
-homeassistant
+homeassistant>=2026.11.0
 pip
 ruff
 pytest-asyncio
@@ -7,4 +7,4 @@ pytest
 black
 mypy
 pylint
-pytest-homeassistant
+pytest-homeassistant>=2026.11.0

@@ -184,6 +184,31 @@ def _gc_info(value, category="PERTURBATION", language="fr"):
     return {"value": value, "category": category, "contentLanguage": language}
 
 
+def test_gc_train_information_excludes_disruption_messages():
+    from custom_components.sncf_trains.helpers import gc_train_information
+
+    information = [
+        {
+            "value": "Un train en panne sur la ligne perturbe actuellement la circulation.",
+            "category": "PERTURBATION",
+            "contentLanguage": "fr",
+        },
+        {
+            "value": "Le train dispose d'un service de restauration.",
+            "category": "INFORMATION",
+            "contentLanguage": "fr",
+        },
+    ]
+
+    assert gc_train_information(information) == [
+        {
+            "value": "Le train dispose d'un service de restauration.",
+            "category": "INFORMATION",
+            "contentLanguage": "fr",
+        }
+    ]
+
+
 def test_gc_disruption_info_extracts_the_labelled_cause():
     source = {
         "shortTermInformations": [

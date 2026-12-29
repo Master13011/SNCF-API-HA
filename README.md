@@ -18,15 +18,15 @@ Elle fournit aussi une **carte Lovelace** prête à l'emploi et un `Blueprint` p
 - 🚃 **Composition du train** : nombre de rames, type de matériel, famille, longueur, nombre de voitures, quand l'information existe.
 - 📅 **Calendrier natif** avec les prochains départs, retard indiqué dans le titre des événements.
 - 🚨 **Alerte/Blueprint** : Être alerté en cas de retard
-- 🎨 **Carte Lovelace `sncf-train-card`** : compte à rebours, barre de progression, statut, voies, matériel, cause des perturbations, et navigation par flèches entre vos trajets.
+- 🎨 **Carte Lovelace `sncf-train-card`** : compte à rebours, barre de progression, statut, voies, matériel, services à bord, informations opérationnelles, arrêts intermédiaires configurables avant et après la gare d'arrivée et navigation entre trajets.
 - 🕰️ **Intervalle adaptatif** : mises à jour fréquentes pendant votre plage horaire, espacées le reste du temps pour économiser le quota de l'API.
 - 🩺 **Diagnostics** intégrés (clé API masquée) et ré-authentification guidée si la clé n'est plus valide.
 - ⚙️ **Zéro YAML** : tout se règle depuis l'interface Home Assistant.
 
 > ⚠️ **Limites connues**
 > - Seuls les trajets **sans correspondance** sont conservés.
-> - Les trains supprimés ne sont pas pris en compte.
-> - Les numéros de voie reposent sur un point d'accès non officiel de Gares & Connexions : ils sont fournis « au mieux » et peuvent être absents (`N/A`).
+> - Les suppressions ne sont affichées que si elles sont présentes dans les données reçues.
+> - Les numéros de voie reposent sur un point d'accès non officiel de Gares & Connexions, susceptible de bloquer les requêtes automatisées (HTTP 403). Ils peuvent donc être absents (`N/A`) même lorsqu'ils sont visibles sur le site.
 
 ## Sommaire
 
@@ -166,8 +166,12 @@ Les identifiants exacts dépendent de vos gares : vérifiez-les dans **Outils de
 | `train_family` / `train_type` | Famille et type de matériel (pour un train tracté : `Matériel tracté`, `Locomotive BB 22200`…). |
 | `train_length` | Longueur. |
 | `train_cars` / `train_cars_source` | Nombre de voitures et source de l'information. |
-| `journey_status` | Statut du trajet. |
+| `journey_status` | Statut du trajet (`NO_SERVICE` notamment pour une circulation supprimée). |
 | `disruption_cause` / `disruption_effect` / `disruption_message` | Cause, effet et message de la perturbation, quand ils sont connus. |
+| `train_brand` | Marque commerciale du train, si elle est fournie. |
+| `onboard_services` | Liste des services à bord disponibles, avec leur libellé et leur pictogramme lorsqu'ils sont fournis. |
+| `train_information` | Informations opérationnelles temporaires associées à la circulation. |
+| `intermediate_stops` | Arrêts intermédiaires avec nom, horaires, voie éventuelle, durée d'arrêt (`downtime`, en secondes) et position avant/après la gare d’arrivée suivie. |
 | `departure_stop_id` / `arrival_stop_id` | Identifiants des arrêts. |
 | `departure_uic` / `arrival_uic` | Codes UIC des gares. |
 
@@ -188,8 +192,9 @@ L'intégration émet l'événement `sncf_trains_alert` pour les trains affichés
 | `cancelled` | Le train est signalé supprimé. |
 | `restored` | Un train supprimé est rétabli. |
 | `on_time` | Un retard signalé repasse sous le seuil. |
+| `single_unit` | La composition connue indique une seule rame. L'alerte est émise une seule fois tant que la composition reste identique. |
 
-Données de l'événement : `type`, `entry_id`, `trip_id`, `device_id`, `trip`, `departure_name`, `arrival_name`, `train_num`, `scheduled_departure`, `departure`, `scheduled_arrival`, `arrival`, `delay_minutes` (le plus grand des deux retards), `departure_delay_minutes`, `arrival_delay_minutes`, `cause`.
+Données de l'événement : `type`, `entry_id`, `trip_id`, `device_id`, `trip`, `departure_name`, `arrival_name`, `train_num`, `scheduled_departure`, `departure`, `scheduled_arrival`, `arrival`, `delay_minutes` (le plus grand des deux retards), `departure_delay_minutes`, `arrival_delay_minutes`, `cause`, `train_units` (nombre de rames lorsque la composition est connue).
 
 > ⚠️ Une suppression n'est signalée que si l'API SNCF ou Gares & Connexions l'indique. Un train retiré sans mention des réponses de l'API ne déclenche pas d'alerte.
 
@@ -214,7 +219,7 @@ Départ : 07:30 → 07:42 (+12 min)
 Arrivée : 09:35 → 09:47 (+12 min)
 ```
 
-L'automatisation envoie la notification au moment où un train change de situation. **Exécuter** envoie les retards et suppressions des trains affichés, ou rien s'il n'y en a pas. Dans ce cas, la cause n'est pas indiquée et le seuil de retard est celui réglé dans le blueprint.
+L'automatisation envoie la notification au moment où un train change de situation. L'option **Un train circule avec une rame unique** est activée par défaut et peut être décochée dans « Quand être prévenu ». Elle repose sur `train_units` : seules les compositions connues avec exactement une rame déclenchent l'alerte ; une composition inconnue ne déclenche rien. La notification n'est répétée que si le train repasse à plusieurs rames puis revient à une rame. **Exécuter** teste les retards, suppressions et rames uniques des trains affichés. Pour les alertes lancées manuellement, la cause n'est pas indiquée et le seuil de retard est celui réglé dans le blueprint.
 
 Pour allumer une lumière ou lancer une autre action, créez votre propre automatisation avec l'événement `sncf_trains_alert`.
 
@@ -300,7 +305,9 @@ train_lines: 10
 - Un statut : `À l'heure`, `+N min`, `En circulation` ou `Arrivé`. Un retard de plus de 15 minutes passe en rouge, un retard plus court en orange.
 - La cause de la perturbation (ou son message), avec un bloc « Informations complémentaires » dépliable quand le message apporte plus de détails.
 - Un bouton **Voir plus** pour afficher les trains au-delà de `visible_trains`.
-- Un rappel que les trains supprimés ne sont pas pris en compte.
+- Les trains supprimés sont identifiés par le statut **SUPPRIMÉ** ; l'animation et le compte à rebours sont masqués pour ces circulations.
+- Les **services à bord** et les **informations du train** sont présentés dans des sections dépliables indépendantes.
+- Les **arrêts intermédiaires** sont présentés dans une section dépliable. Deux options indépendantes permettent de choisir l'affichage des arrêts situés **avant la gare d'arrivée** et de ceux situés **après la gare d'arrivée** suivie. Chaque groupe est filtré séparément et la section indique le nombre d'arrêts effectivement affichés. Les arrêts dont la position par rapport à la gare d'arrivée ne peut pas être déterminée ne sont pas affichés. Lorsque Gares & Connexions fournit la durée d'arrêt, elle est affichée en minutes et secondes (par exemple `Arrêt 1 min` ou `Arrêt 30 s`). Les valeurs nulles ou absentes ne sont pas affichées.
 
 ### Paramètres de la carte
 
@@ -318,15 +325,21 @@ train_lines: 10
 | `show_arrival_platform` | `boolean` | `true` | Voie d'arrivée |
 | `show_train_units` | `boolean` | `true` | Nombre de rames, quand il est connu |
 | `show_train_type` | `boolean` | `true` | Type de matériel, par exemple `Train tracté · BB 22200` |
+| `show_onboard_services` | `boolean` | `true` | Afficher ou masquer la section dépliable des services à bord |
+| `show_train_information` | `boolean` | `true` | Afficher ou masquer les informations opérationnelles du train |
+| `show_stops_before_arrival` | `boolean` | `true` | Afficher ou masquer les arrêts précédant la gare d'arrivée suivie |
+| `show_stops_after_arrival` | `boolean` | `true` | Afficher ou masquer les arrêts suivant la gare d'arrivée suivie |
 | `show_duration` | `boolean` | `true` | Durée du trajet |
 | `show_status` | `boolean` | `true` | Statut (à l'heure, retard, en circulation, arrivé) |
 | `train_emoji` | `string` | `mdi:train` | Icône `mdi:` ou emoji affiché sur la barre |
+
+Les deux options d'arrêts sont également disponibles séparément dans l'éditeur visuel de la carte. Pour les configurations YAML existantes, l'ancien paramètre `show_intermediate_stops` reste pris en charge comme valeur de repli pour les deux nouvelles options lorsqu'elles ne sont pas définies.
 
 <details>
 <summary>ℹ️ Prérequis et limites de la carte</summary>
 
 - Elle lit le registre des entités : elle ne fonctionne que pour les utilisateurs **administrateurs**.
-- Elle ne retient que les capteurs de l'appareil dont l'`entity_id` contient `train` et qui ont les attributs `departure_time` et `arrival_time` : ne renommez pas les capteurs « Train N » en supprimant ce mot.
+- Elle ne retient que les capteurs de l'appareil dont l' `entity_id` contient `train` et qui ont les attributs `departure_time` et `arrival_time` : ne renommez pas les capteurs « Train N » en supprimant ce mot.
 - Les trains arrivés depuis plus de 30 minutes sont masqués.
 - Le libellé « TER » est affiché pour tous les trains.
 

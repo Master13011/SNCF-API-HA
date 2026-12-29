@@ -237,6 +237,37 @@ def disruption_summary(journey: dict) -> dict:
     return summary
 
 
+def gc_train_information(information: Any) -> list[dict[str, Any]]:
+    """Return train information without disruption messages.
+
+    Disruption entries are exposed separately as the disruption message.
+    """
+    if not isinstance(information, list):
+        return []
+    return [
+        {
+            key: value
+            for key, value in message.items()
+            if key
+            in (
+                "value",
+                "source",
+                "category",
+                "startdate",
+                "enddate",
+                "typeImpact",
+                "LibelTypeMessage",
+                "contentLanguage",
+            )
+            and value not in (None, "")
+        }
+        for message in information
+        if isinstance(message, dict)
+        and message.get("value")
+        and str(message.get("category", "")).upper() != "PERTURBATION"
+    ]
+
+
 def gc_disruption_info(*sources: Any) -> tuple[str | None, str | None]:
     """Return the (cause, message) published by Gares & Connexions.
 

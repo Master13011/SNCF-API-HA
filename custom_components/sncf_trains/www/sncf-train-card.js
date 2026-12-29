@@ -26,6 +26,7 @@ class SncfTrainCard extends HTMLElement {
     this._renderId = 0;
     this._activeDirection = 0;
     this._expanded = {};
+    this._openSections = {};
     this._signature = '';
     this._painted = false;
   }
@@ -63,10 +64,21 @@ class SncfTrainCard extends HTMLElement {
       show_arrival_platform: true,
       show_train_units: true,
       show_train_type: true,
+      show_onboard_services: true,
+      show_train_information: true,
+      show_stops_before_arrival: true,
+      show_stops_after_arrival: true,
 
       ...config,
       device_id: ids
     };
+
+    // Compatibilité avec les anciennes configurations de la carte.
+    // L'ancienne option globale est reprise pour les deux nouveaux réglages.
+    this.config.show_stops_before_arrival =
+      config.show_stops_before_arrival ?? config.show_intermediate_stops ?? true;
+    this.config.show_stops_after_arrival =
+      config.show_stops_after_arrival ?? config.show_intermediate_stops ?? true;
 
     // Compatibilité avec les anciennes configurations en millisecondes.
     if (Number(this.config.update_interval) >= 5000) {
@@ -146,6 +158,10 @@ class SncfTrainCard extends HTMLElement {
         bool('show_arrival_platform'),
         bool('show_train_units'),
         bool('show_train_type'),
+        bool('show_onboard_services'),
+        bool('show_train_information'),
+        bool('show_stops_before_arrival'),
+        bool('show_stops_after_arrival'),
 
         { name: 'train_emoji', selector: { icon: {} } },
         bool('train_emoji_axial_symmetry')
@@ -168,6 +184,10 @@ class SncfTrainCard extends HTMLElement {
         show_arrival_platform: 'Afficher la voie d’arrivée',
         show_train_units: 'Afficher le nombre de rames',
         show_train_type: 'Afficher le matériel roulant',
+        show_onboard_services: 'Afficher les services à bord',
+        show_train_information: 'Afficher les informations du train',
+        show_stops_before_arrival: 'Afficher les arrêts précédant la gare d’arrivée',
+        show_stops_after_arrival: 'Afficher les arrêts suivant la gare d’arrivée',
 
         train_emoji: 'Icône du train',
         train_emoji_axial_symmetry: 'Inverser horizontalement le train'
@@ -189,7 +209,11 @@ class SncfTrainCard extends HTMLElement {
       show_platform: true,
       show_arrival_platform: true,
       show_train_units: true,
-      show_train_type: true
+      show_train_type: true,
+      show_onboard_services: true,
+      show_train_information: true,
+      show_stops_before_arrival: true,
+      show_stops_after_arrival: true
     };
   }
 
@@ -368,28 +392,36 @@ class SncfTrainCard extends HTMLElement {
     const realArr = this._time(a.arrival_time);
 
     const delay = Math.max(0, Number(a.delay_minutes) || 0);
+    const journeyStatus = String(a.journey_status || '').toUpperCase();
+    const cancelled =
+      ['NO_SERVICE', 'CANCELLED', 'CANCELED'].includes(journeyStatus) ||
+      String(a.disruption_effect || '').toUpperCase() === 'NO_SERVICE';
 
-    const running = now >= dep && now < arr;
-    const arrived = now >= arr;
+    const running = !cancelled && now >= dep && now < arr;
+    const arrived = !cancelled && now >= arr;
 
-    // Un train arrivé ne doit plus être présenté comme retardé.
-    const late = !arrived && (delay > 0 || !!a.has_delay);
+    // Un train supprimé ou déjà arrivé ne doit pas être présenté comme retardé.
+    const late = !cancelled && !arrived && (delay > 0 || !!a.has_delay);
 
-    const state = arrived
-      ? 'arrived'
-      : late
-        ? delay > 15 ? 'late severe' : 'late moderate'
-        : running
-          ? 'running'
-          : 'ontime';
+    const state = cancelled
+      ? 'cancelled'
+      : arrived
+        ? 'arrived'
+        : late
+          ? delay > 15 ? 'late severe' : 'late moderate'
+          : running
+            ? 'running'
+            : 'ontime';
 
-    const label = arrived
-      ? 'Arrivé'
-      : late
-        ? delay > 0 ? `+${delay} min` : 'Retard'
-        : running
-          ? 'En circulation'
-          : 'À l’heure';
+    const label = cancelled
+      ? 'SUPPRIMÉ'
+      : arrived
+        ? 'Arrivé'
+        : late
+          ? delay > 0 ? `+${delay} min` : 'Retard'
+          : running
+            ? 'En circulation'
+            : 'À l’heure';
 
     const duration = Number(a.duration_minutes);
 
@@ -406,6 +438,7 @@ class SncfTrainCard extends HTMLElement {
     const showTrain =
       Number.isFinite(dep) &&
       Number.isFinite(arr) &&
+      !cancelled &&
       now >= dep - animationWindow &&
       now < arr;
 
@@ -497,7 +530,7 @@ class SncfTrainCard extends HTMLElement {
     ].filter(Boolean).join('');
 
     const countdown =
-      this.config.show_countdown && now < dep
+      this.config.show_countdown && !cancelled && now < dep
         ? `<span class="countdown" data-departure="${dep}">
              ${this._countdown(dep, now)}
            </span>`
@@ -528,6 +561,98 @@ class SncfTrainCard extends HTMLElement {
              <p>${this._escape(disruptionMessage)}</p>
            </details>`
         : '';
+
+    // Services G&C : afficher le pictogramme distant uniquement pour les URL HTTPS.
+    const services = Array.isArray(a.onboard_services)
+      ? a.onboard_services.filter(
+          service => service && typeof service === 'object' && service.libelle
+        )
+      : [];
+
+    const onboardServices = this.config.show_onboard_services && services.length
+      ? `<details class="onboard-services collapsible" data-section="services:${this._escape(entity.entity_id)}" ${this._openSections[`services:${entity.entity_id}`] ? 'open' : ''}>
+           <summary class="extra-heading">
+             <ha-icon icon="mdi:train-car"></ha-icon>
+             <span>Services à bord (${services.length})</span>
+             <ha-icon class="collapse-chevron" icon="mdi:chevron-down"></ha-icon>
+           </summary>
+           <div class="collapsible-content">
+             <div class="service-list">
+               ${services.map(service => {
+                 const label = this._escape(service.libelle);
+                 const url = String(service.url || '').replace(/\\/g, '');
+                 const safeUrl = url.toLowerCase().startsWith('https://') ? this._escape(url) : '';
+                 return `<span class="service-item">
+                   ${safeUrl
+                     ? `<img src="${safeUrl}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+                     : '<ha-icon icon="mdi:check-circle-outline"></ha-icon>'}
+                   <span>${label}</span>
+                 </span>`;
+               }).join('')}
+             </div>
+           </div>
+         </details>`
+      : '';
+
+    // Informations de circulation distinctes des perturbations Navitia déjà affichées.
+    const trainMessages = Array.isArray(a.train_information)
+      ? a.train_information.filter(
+          message => message && typeof message === 'object' && message.value
+        )
+      : [];
+
+    const trainInformation = this.config.show_train_information && trainMessages.length
+      ? `<section class="train-information" aria-label="Informations du train">
+           <div class="extra-heading">
+             <ha-icon icon="mdi:information-outline"></ha-icon>
+             <span>Informations du train</span>
+           </div>
+           ${trainMessages.map(message => {
+             const category = String(message.category || message.LibelTypeMessage || '').trim();
+             return `<div class="train-message">
+               ${category ? `<span class="message-category">${this._escape(category)}</span>` : ''}
+               <span>${this._escape(message.value)}</span>
+             </div>`;
+           }).join('')}
+         </section>`
+      : '';
+
+    const intermediateStops = Array.isArray(a.intermediate_stops)
+      ? a.intermediate_stops.filter(stop => stop && typeof stop === 'object')
+      : [];
+    const stopsBeforeArrival = this.config.show_stops_before_arrival
+      ? intermediateStops.filter(stop => stop.before_arrival === true)
+      : [];
+    const stopsAfterArrival = this.config.show_stops_after_arrival
+      ? intermediateStops.filter(stop => stop.before_arrival === false)
+      : [];
+    const visibleStopsCount = stopsBeforeArrival.length + stopsAfterArrival.length;
+    const renderStops = stops => stops.map(stop => {
+      const name = this._escape(stop.name || stop.uic || 'Arrêt');
+      const arrival = stop.scheduled_arrival || stop.scheduled_time || '';
+      const departure = stop.scheduled_departure || '';
+      const actual = stop.actual_arrival || stop.actual_time || '';
+      const times = [arrival && this._time(arrival), departure && this._time(departure)].filter(Boolean);
+      const platform = stop.platform ? ` · Voie ${this._escape(stop.platform)}` : '';
+      const downtime = Number(stop.downtime);
+      const dwellTime = Number.isFinite(downtime) && downtime > 0
+        ? ` · Arrêt ${Math.floor(downtime / 60) > 0 ? `${Math.floor(downtime / 60)} min` : ''}${downtime % 60 > 0 ? `${Math.floor(downtime / 60) > 0 ? ' ' : ''}${Math.round(downtime % 60)} s` : ''}`
+        : '';
+      return `<li><span class="stop-name">${name}</span><span class="stop-meta">${times.map(t => this._escape(t)).join(' / ')}${platform}${dwellTime ? this._escape(dwellTime) : ''}</span>${actual && actual !== arrival ? `<span class="stop-actual">Réel : ${this._escape(this._time(actual))}</span>` : ''}</li>`;
+    }).join('');
+    const intermediateStopsSection = visibleStopsCount
+      ? `<details class="intermediate-stops collapsible" data-section="stops:${this._escape(entity.entity_id)}" ${this._openSections[`stops:${entity.entity_id}`] ? 'open' : ''}>
+           <summary class="extra-heading">
+             <ha-icon icon="mdi:map-marker-path"></ha-icon>
+             <span>Arrêts intermédiaires (${visibleStopsCount})</span>
+             <ha-icon class="collapse-chevron" icon="mdi:chevron-down"></ha-icon>
+           </summary>
+           <div class="collapsible-content">
+             ${stopsBeforeArrival.length ? `<section class="stop-group"><h4>Avant votre gare d’arrivée</h4><ol class="stop-list">${renderStops(stopsBeforeArrival)}</ol></section>` : ''}
+             ${stopsAfterArrival.length ? `<section class="stop-group"><h4>Après votre gare d’arrivée</h4><ol class="stop-list">${renderStops(stopsAfterArrival)}</ol></section>` : ''}
+           </div>
+         </details>`
+      : '';
 
     return `
       <article class="train-row ${state}">
@@ -598,6 +723,9 @@ class SncfTrainCard extends HTMLElement {
 
         ${disruptionInfo}
         ${disruptionDetails}
+        ${trainInformation}
+        ${onboardServices}
+        ${intermediateStopsSection}
 
       </article>
     `;
@@ -698,10 +826,7 @@ class SncfTrainCard extends HTMLElement {
         ).join('')}
       </div>
 
-      <p class="cancellation-note">
-        <ha-icon icon="mdi:information-outline"></ha-icon>
-        <span>Les trains supprimés ne sont pas pris en compte.</span>
-      </p>
+
 
       <div class="trains">
         ${
@@ -740,6 +865,12 @@ class SncfTrainCard extends HTMLElement {
         (this._activeDirection + 1) % groups.length;
 
       this._updatePanel(groups);
+    });
+
+    panel.querySelectorAll('details[data-section]').forEach(details => {
+      details.addEventListener('toggle', () => {
+        this._openSections[details.dataset.section] = details.open;
+      });
     });
 
     panel.querySelector('[data-more]')?.addEventListener('click', () => {
@@ -784,6 +915,8 @@ class SncfTrainCard extends HTMLElement {
             t.attributes.base_arrival_time,
             t.attributes.delay_minutes,
             t.attributes.has_delay,
+            t.attributes.journey_status,
+            t.attributes.disruption_effect,
             t.attributes.disruption_cause,
             t.attributes.disruption_message,
             t.attributes.platform,
@@ -791,6 +924,10 @@ class SncfTrainCard extends HTMLElement {
             t.attributes.train_units,
             t.attributes.train_type,
             t.attributes.train_family,
+            t.attributes.onboard_services,
+            t.attributes.train_information,
+            t.attributes.intermediate_stops,
+            t.attributes.train_brand,
             t.attributes.duration_minutes,
             t.attributes.route_name,
             t.attributes.direction
@@ -1240,6 +1377,159 @@ class SncfTrainCard extends HTMLElement {
         overflow-wrap: anywhere;
       }
 
+      .collapsible {
+        display: block;
+        margin-top: 9px;
+        border-top: 1px solid var(--divider-color);
+      }
+
+      .collapsible > summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        margin: 0;
+        padding: 9px 2px 7px;
+        cursor: pointer;
+        text-transform: none;
+        letter-spacing: 0;
+        color: var(--primary-text-color);
+      }
+
+      .collapsible > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .collapse-chevron {
+        margin-left: auto;
+        transition: transform .2s ease;
+      }
+
+      .collapsible[open] .collapse-chevron {
+        transform: rotate(180deg);
+      }
+
+      .collapsible-content {
+        padding: 0 0 8px;
+      }
+
+      .stop-group h4 {
+        margin: 8px 0 2px 22px;
+        color: var(--secondary-text-color);
+        font-size: .72rem;
+        font-weight: 600;
+      }
+
+      .stop-list {
+        list-style: none;
+        margin: 0;
+        padding: 0 0 5px 22px;
+      }
+
+      .stop-list li {
+        display: grid;
+        grid-template-columns: minmax(0,1fr) auto;
+        gap: 2px 8px;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--divider-color);
+        font-size: .75rem;
+      }
+
+      .stop-name {
+        font-weight: 700;
+        overflow-wrap: anywhere;
+      }
+
+      .stop-meta,
+      .stop-actual {
+        color: var(--secondary-text-color);
+        font-size: .7rem;
+        text-align: right;
+      }
+
+      .stop-actual {
+        grid-column: 1 / -1;
+        text-align: left;
+      }
+
+      .onboard-services,
+      .train-information {
+        margin-top: 9px;
+        padding-top: 8px;
+        border-top: 1px solid var(--divider-color);
+      }
+
+      .extra-heading {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 7px;
+        color: var(--secondary-text-color);
+        font-size: .7rem;
+        font-weight: 750;
+        text-transform: uppercase;
+        letter-spacing: .045em;
+      }
+
+      .extra-heading ha-icon {
+        --mdc-icon-size: 15px;
+        color: var(--accent);
+      }
+
+      .service-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+      }
+
+      .service-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 100%;
+        padding: 5px 8px;
+        border: 1px solid var(--divider-color);
+        border-radius: 9px;
+        background: var(--card-background-color);
+        color: var(--primary-text-color);
+        font-size: .72rem;
+        line-height: 1.25;
+      }
+
+      .service-item img {
+        width: 21px;
+        height: 21px;
+        object-fit: contain;
+        flex: 0 0 21px;
+      }
+
+      .service-item ha-icon {
+        --mdc-icon-size: 18px;
+        color: var(--accent);
+        flex: 0 0 18px;
+      }
+
+      .train-message {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        margin-top: 5px;
+        padding: 7px 9px;
+        border-radius: 8px;
+        background: color-mix(in srgb,var(--sncf-warning-color,var(--warning-color,#f59e0b)) 9%,transparent);
+        font-size: .74rem;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+      }
+
+      .message-category {
+        color: var(--sncf-warning-color,var(--warning-color,#f59e0b));
+        font-size: .62rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+      }
+
       .dot {
         height: 7px;
         width: 7px;
@@ -1289,6 +1579,20 @@ class SncfTrainCard extends HTMLElement {
       .arrived .status {
         color: var(--secondary-text-color);
         background: var(--secondary-background-color);
+      }
+
+      .cancelled .status {
+        color: var(--error-color,#e53935);
+        background: color-mix(in srgb,var(--error-color,#e53935) 13%,transparent);
+      }
+
+      .cancelled .status .dot {
+        background: var(--error-color,#e53935);
+      }
+
+      .cancelled .actual {
+        color: var(--secondary-text-color);
+        text-decoration: line-through;
       }
 
       .cancellation-note {
