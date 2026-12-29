@@ -442,7 +442,7 @@ async def test_course_details_expose_onboard_services_and_information(
         {
             "value": "Vérification technique du train avant le départ.",
             "source": "",
-            "category": "PERTURBATION",
+            "category": "INFORMATION",
             "startdate": "2026-11-09T06:00:00+00:00",
             "enddate": "2026-11-09T07:00:00+00:00",
             "typeImpact": "",
@@ -466,7 +466,7 @@ async def test_course_details_expose_onboard_services_and_information(
     assert journey["train_information"][0]["value"] == (
         "Vérification technique du train avant le départ."
     )
-    assert journey["train_information"][0]["category"] == "PERTURBATION"
+    assert journey["train_information"][0]["category"] == "INFORMATION"
 
 
 async def test_course_request_is_well_formed(coordinator, aioclient_mock):
