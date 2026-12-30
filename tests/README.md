@@ -2,6 +2,7 @@
 
 Ce document décrit les tests automatisés de l'intégration `sncf_trains`.
 Ils sont placés dans le dossier `tests/` et s'exécutent avec **pytest** et `pytest-homeassistant`.
+L'environnement CI utilise Python **3.14.2 ou plus récent** et Home Assistant **2026.11 ou plus récent**.
 
 ## Principes
 

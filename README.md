@@ -301,7 +301,7 @@ train_lines: 10
 ### Ce que montre la carte
 
 - Pour chaque train : heures de départ et d'arrivée (l'heure théorique est barrée si le train est en retard), voies, nombre de rames, type de matériel, durée et compte à rebours (« Dans 12 min », « Dans 1 h 05 », « Dans 2 j »).
-- Une barre de progression avec l'icône du train, visible uniquement pendant que le train circule.
+- Une barre de progression ; l'icône du train apparaît jusqu'à 10 minutes avant le départ (durée configurable), reste visible pendant le trajet et disparaît à l'arrivée.
 - Un statut : `À l'heure`, `+N min`, `En circulation` ou `Arrivé`. Un retard de plus de 15 minutes passe en rouge, un retard plus court en orange.
 - La cause de la perturbation (ou son message), avec un bloc « Informations complémentaires » dépliable quand le message apporte plus de détails.
 - Un bouton **Voir plus** pour afficher les trains au-delà de `visible_trains`.
@@ -316,7 +316,8 @@ train_lines: 10
 | `device_id` | `string` ou `list` | requis | Appareil(s) SNCF à afficher |
 | `title` | `string` | `Trains SNCF` | Titre de la carte |
 | `visible_trains` | `number` | `3` | Trains affichés avant « Voir plus » (1 à 10 dans l'éditeur) |
-| `train_lines` | `number` | `10` | Nombre maximum de trains par trajet (1 à 10 dans l'éditeur, jusqu'à 30 en YAML) |
+| `train_lines` | `number` | `10` | Nombre maximum de trains par trajet (limité à 10, dans l'éditeur comme en YAML) |
+| `animation_duration` | `number` | `10` | Minutes avant le départ à partir desquelles afficher l'icône du train (0 à 100) |
 | `direction_titles` | `string` | (vide) | Titres des trajets, séparés par `\|` (sinon la direction du premier train, ou « Trajet N ») |
 | `update_interval` | `number` | `30` | Rafraîchissement de l'affichage, en secondes (de 5 à 3600 dans l'éditeur). Les anciennes valeurs en millisecondes (5000 et plus) sont converties automatiquement |
 | `show_countdown` | `boolean` | `true` | Compte à rebours avant le départ |
@@ -332,6 +333,7 @@ train_lines: 10
 | `show_duration` | `boolean` | `true` | Durée du trajet |
 | `show_status` | `boolean` | `true` | Statut (à l'heure, retard, en circulation, arrivé) |
 | `train_emoji` | `string` | `mdi:train` | Icône `mdi:` ou emoji affiché sur la barre |
+| `train_emoji_axial_symmetry` | `boolean` | `false` | Inverser horizontalement l'icône du train |
 
 Les deux options d'arrêts sont également disponibles séparément dans l'éditeur visuel de la carte. Pour les configurations YAML existantes, l'ancien paramètre `show_intermediate_stops` reste pris en charge comme valeur de repli pour les deux nouvelles options lorsqu'elles ne sont pas définies.
 
@@ -498,7 +500,7 @@ Avant de créer un nouveau ticket de bug :
 
 ## Développement
 
-Compatible avec Home Assistant `2026.11+`. Les tests s'exécutent avec **pytest** et `pytest-homeassistant` (voir [`tests/README.md`](./tests/README.md)) :
+Compatible avec Home Assistant `2026.11+` et Python `3.14.2+`. Les tests s'exécutent avec **pytest** et `pytest-homeassistant` (voir [`tests/README.md`](./tests/README.md)) :
 
 ```bash
 pip install -r requirements.txt

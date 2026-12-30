@@ -1597,6 +1597,7 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         update_intervals = []
         trains = {}
         pending_id_updates: list[tuple[Any, tuple[str, str]]] = []
+        received_response = False
 
         max_retries = 3
         retry_delay = 2
@@ -1705,8 +1706,12 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
                     "Aucune donnée reçue de l'API SNCF pour le trajet '%s'",
                     entry.title,
                 )
+                if previous is not None:
+                    trains[subentry_id] = previous
+                    self.unreliable_trips.add(subentry_id)
                 continue
 
+            received_response = True
             _LOGGER.debug(
                 "Trajet '%s' : %d journey(s) reçu(s) depuis l'API "
                 "(datetime demandé=%s)",
@@ -1851,6 +1856,9 @@ class SncfUpdateCoordinator(DataUpdateCoordinator):
         # Une liste vide est une réponse valide (aucun train) ; ici, aucun trajet
         # n'a obtenu de réponse exploitable.
         if not trains:
+            raise UpdateFailed("Aucune réponse de l'API SNCF pour les trajets")
+
+        if not received_response and not self.quota.paused:
             raise UpdateFailed("Aucune réponse de l'API SNCF pour les trajets")
 
         # Sauvegarde des IDs résolus (déclenche un rechargement de l'intégration).
