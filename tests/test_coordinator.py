@@ -221,6 +221,34 @@ async def test_coordinator_api_returns_none(hass):
 
 
 @pytest.mark.asyncio
+async def test_coordinator_all_routes_failed_keeps_data_but_fails_update(hass):
+    """Cached journeys remain available as data while the coordinator fails."""
+    subentry = _create_subentry()
+    entry = _create_entry(subentries={"subentry_1": subentry})
+    coordinator = SncfUpdateCoordinator(hass, entry)
+    previous = {"subentry_1": [{"id": "previous", "nb_transfers": 0}]}
+    coordinator.data = previous
+    coordinator.api_client = AsyncMock()
+    coordinator.api_client.fetch_journeys = AsyncMock(return_value=None)
+
+    with (
+        patch(
+            "custom_components.sncf_trains.coordinator.dt_util.now",
+            return_value=datetime(2026, 8, 21, 8, 0),
+        ),
+        patch.object(
+            coordinator, "_async_fallback_journeys", return_value=(None, None)
+        ),
+        patch("custom_components.sncf_trains.coordinator.asyncio.sleep"),
+        pytest.raises(UpdateFailed),
+    ):
+        await coordinator._async_update_data()
+
+    assert coordinator.data == previous
+    assert "subentry_1" in coordinator.unreliable_trips
+
+
+@pytest.mark.asyncio
 async def test_coordinator_api_returns_invalid_data(hass):
     """Test coordinator behavior when the API returns invalid data."""
     subentry = _create_subentry()
@@ -928,14 +956,23 @@ def test_invalid_stored_interval_is_clamped(hass, value):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "responses",
-    [[[], []], [[{"nb_transfers": 0}], None, None, None]],
-    ids=["no_train", "partial_failure"],
+    ("responses", "keep_previous"),
+    [
+        pytest.param([[], []], False, id="no_train"),
+        pytest.param(
+            [[{"nb_transfers": 0}], None, None, None],
+            True,
+            id="partial_failure",
+        ),
+    ],
 )
-async def test_no_update_failed_if_one_trip_answers(hass, responses):
+async def test_no_update_failed_if_one_trip_answers(hass, responses, keep_previous):
     """An empty answer or a partial failure is not an update failure."""
     entry = _create_entry(subentries={"a": _create_subentry(), "b": _create_subentry()})
     coordinator = SncfUpdateCoordinator(hass, entry)
+    previous_journey = {"id": "previous", "nb_transfers": 0}
+    if keep_previous:
+        coordinator.data = {"b": [previous_journey]}
     coordinator.api_client = AsyncMock()
     coordinator.api_client.fetch_journeys = AsyncMock(side_effect=responses)
 
@@ -949,6 +986,9 @@ async def test_no_update_failed_if_one_trip_answers(hass, responses):
         data = await coordinator._async_update_data()
 
     assert "a" in data
+    if keep_previous:
+        assert data["b"] == [previous_journey]
+        assert "b" in coordinator.unreliable_trips
 
 
 def test_intermediate_stops_excludes_endpoints_and_normalizes_details(hass):
