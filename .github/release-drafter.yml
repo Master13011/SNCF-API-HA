@@ -37,7 +37,7 @@ categories:
     when:
       label: patch
 
-change-template: '- $CHANGE_TITLE (#$CHANGE_REFERENCE) par @$CHANGE_AUTHORS'
+change-template: '- $CHANGE_TITLE ($CHANGE_REFERENCE) par $CHANGE_AUTHORS'
 no-changes-template: '- Aucun changement catégorisé.'
 
 version-resolver:
