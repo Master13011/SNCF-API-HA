@@ -108,6 +108,16 @@ def test_delayed_journey_is_flagged_in_the_summary():
     assert "10 minutes" in event.description
 
 
+def test_cancelled_journey_is_flagged_in_the_summary():
+    journey = {**_journey(arr="20261109T081100"), "status": "NO_SERVICE"}
+    calendar = _calendar({"sub1": [journey]})
+
+    (event,) = calendar._fetch_journeys()
+
+    assert event.summary == "Angerville → Paris Austerlitz - SUPPRIMÉ"
+    assert "supprimé" in event.description
+
+
 def test_uid_falls_back_to_subentry_and_position():
     calendar = _calendar({"sub1": [_journey(section_id=None)]})
     (event,) = calendar._fetch_journeys()

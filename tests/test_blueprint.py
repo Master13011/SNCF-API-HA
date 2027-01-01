@@ -150,7 +150,8 @@ async def test_phone_is_notified_without_any_other_setting(
     (message,) = sent
     assert message["title"] == "🚆 Paris → Lyon"
     assert "Train 6607" in message["message"]
-    assert "Départ : 07:30" in message["message"]
+    departure = "0̶7̶:̶3̶0̶" if kind == "cancelled" else "07:30"
+    assert f"Départ : {departure}" in message["message"]
     assert text in message["message"]
 
 
@@ -408,7 +409,7 @@ async def test_custom_title_and_message(hass: HomeAssistant, tmp_path: Path) -> 
         ),
         (
             "cancelled",
-            "❌ Train 6607 supprimé (Test)\nDépart : 18:30\nArrivée : 20:35",
+            "❌ Train 6607 supprimé (Test)\nDépart : 1̶8̶:̶3̶0̶\nArrivée : 2̶0̶:̶3̶5̶",
         ),
     ],
 )
