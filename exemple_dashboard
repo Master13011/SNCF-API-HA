@@ -11,12 +11,17 @@
   {% set b = state_attr(train, 'base_departure_time') %}
   {% set r_raw = state_attr(train, 'delay_minutes') %}
   {% set tr = state_attr(train, 'platform') %}
+  {% set suppr = state_attr(train, 'journey_status') == 'NO_SERVICE'
+     or state_attr(train, 'disruption_effect') == 'NO_SERVICE' %}
   {% set name = state_attr(train, 'direction') | default("N/A", true) %}
 
   {% set t_short = (t.split(' - ')[0][:5] ~ ' - ' ~ t.split(' - ')[1]) if t else 'N/A' %}
   {% set b_short = (b.split(' - ')[0][:5] ~ ' - ' ~ b.split(' - ')[1]) if b else 'N/A' %}
 
-  {% if r_raw is not none and is_number(r_raw) %}
+  {% if suppr %}
+    {% set s = "<s>" ~ b_short ~ "</s>" %}
+    {% set st = "❌ Supprimé" %}
+  {% elif r_raw is not none and is_number(r_raw) %}
     {% set r = r_raw | int %}
     {% set s = "<s>" ~ b_short ~ "</s> " ~ t_short if r > 0 else t_short %}
     {% set st = "🚨 Retard: " ~ r ~ " min" if r > 0 else "✅ À l'heure" %}

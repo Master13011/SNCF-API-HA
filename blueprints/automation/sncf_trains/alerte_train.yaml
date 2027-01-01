@@ -244,7 +244,9 @@ actions:
                    ('Arrivée', arr, new_arr, alert.scheduled_arrival | default(none),
                     alert.arrival | default(none))] if planned %}
                 {% set line = label ~ ' : ' ~ planned %}
-                {% if alert.type != 'cancelled' and real and real != planned %}
+                {% if alert.type == 'cancelled' %}
+                  {% set line = label ~ ' : ' ~ (planned | list | join('\u0336')) ~ '\u0336' %}
+                {% elif real and real != planned %}
                   {% set shift = ((as_timestamp(end) - as_timestamp(start)) / 60) | round | int %}
                   {% set line = line ~ ' → ' ~ real ~ ' (' ~ '%+d' % shift ~ ' min)' %}
                 {% elif late and real %}
