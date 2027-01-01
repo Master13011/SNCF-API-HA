@@ -101,7 +101,7 @@ pytest -q
 | Domaine | Ce qui est vérifié |
 |---|---|
 | Entité | `unique_id`, nom, appareil. |
-| Conversion | Trajet → événement (résumé `Départ → Arrivée`, lieu, uid, numéro de train, horaires) ; trajet en retard signalé dans le résumé (`- RETARD (10min)`) ; uid de repli ; numéro de train non numérique → `None` ; trajets invalides ignorés ; nombre d'événements limité par `train_count` ; sous-entrées inconnues ignorées. |
+| Conversion | Trajet → événement (résumé `Départ → Arrivée`, lieu, uid, numéro de train, horaires) ; trajet en retard signalé dans le résumé (`- RETARD (10min)`) ; train supprimé signalé dans le résumé (`- SUPPRIMÉ`) et la description ; uid de repli ; numéro de train non numérique → `None` ; trajets invalides ignorés ; nombre d'événements limité par `train_count` ; sous-entrées inconnues ignorées. |
 | Événement courant | Le plus proche de maintenant, avec ses attributs ; mis à jour à chaque rafraîchissement ; masqué si le coordinateur est en échec ; `async_get_events` renvoie les trajets de la période demandée, ou rien en cas d'échec. |
 
 ### `test_diagnostics.py` — diagnostics
@@ -121,7 +121,8 @@ pytest -q
 | `test_end_to_end.py` | Intégration complète avec API simulée : trains directs, capteur de quota, pause et `429`, `no_solution`, prochain train, cycle des alertes, absence d'alerte répétée ou théorique. |
 | `test_quota.py` | Fenêtre de 24 h, `Retry-After`, persistance. |
 | `test_station_migration.py` | Conversion des anciens identifiants de gare par code UIC. |
-| `test_blueprint.py` | Le blueprint est chargé et envoie les notifications automatiques et manuelles ; filtrage des trajets/trains et des types d'alerte ; alertes de retard, suppression et retour à la normale ; rame unique signalée une seule fois jusqu'à un changement de composition ; composition inconnue ignorée. |
+| `test_blueprint.py` | Le blueprint est chargé et envoie les notifications automatiques et manuelles ; filtrage des trajets/trains et des types d'alerte ; alertes de retard, suppression et retour à la normale ; horaires barrés pour un train supprimé ; rame unique signalée une seule fois jusqu'à un changement de composition ; composition inconnue ignorée. |
+| `test_example_automation.py` | L'exemple `exemple_automatisation` envoie une notification par train pour un retard, un retard modifié ou une suppression, et rien pour un retour à l'heure. |
 | `test_error_paths.py` | Échecs de l'API, formulaires de clé et reconfiguration d'un trajet. |
 
 ### `test_init.py` — installation et migration
