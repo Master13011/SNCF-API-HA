@@ -19,7 +19,12 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import SncfUpdateCoordinator
-from .helpers import get_train_num, get_transport_section, parse_datetime
+from .helpers import (
+    get_train_num,
+    get_transport_section,
+    is_cancelled,
+    parse_datetime,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -317,6 +322,11 @@ class SNCFCalendar(  # pylint: disable=abstract-method  # calendrier en lecture 
                     arr_name,
                 )
 
+                description = f"Arrivée: {arr_dt}, retard: {delay} minutes"
+                if is_cancelled(journey):
+                    summary = f"{dep_name} → {arr_name} - SUPPRIMÉ"
+                    description = f"Arrivée prévue: {arr_dt}, train supprimé"
+
                 train_num = self._get_train_number(journey)
 
                 if train_num is None:
@@ -330,7 +340,7 @@ class SNCFCalendar(  # pylint: disable=abstract-method  # calendrier en lecture 
                         summary=summary,
                         start=dep_dt,
                         end=dep_dt + timedelta(minutes=1),
-                        description=(f"Arrivée: {arr_dt}, retard: {delay} minutes"),
+                        description=description,
                         location=str(dep_name),
                         uid=section.get(
                             "id",

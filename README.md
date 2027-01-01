@@ -146,7 +146,7 @@ Les identifiants exacts dépendent de vos gares : vérifiez-les dans **Outils de
 
 | Entité | Description |
 | --- | --- |
-| `calendar.trains` | Les prochains départs de tous vos trajets. Un événement par train, titré « Départ → Arrivée », avec « - RETARD (5min) » en cas de retard (le nombre de minutes est collé à « min »). |
+| `calendar.trains` | Les prochains départs de tous vos trajets. Un événement par train, titré « Départ → Arrivée », avec « - RETARD (5min) » en cas de retard (le nombre de minutes est collé à « min ») ou « - SUPPRIMÉ » si le train est supprimé. |
 
 ### 🧩 Attributs d'un capteur « Train N »
 
@@ -416,14 +416,14 @@ mode: single
 <details>
 <summary>📊 Exemple : carte Markdown listant les prochains trains</summary>
 
-Voir le fichier [`exemple_dashboard`](./exemple_dashboard) : une carte Markdown qui affiche pour chaque train l'heure (barrée si retard), la direction, le statut et la voie.
+Voir le fichier [`exemple_dashboard`](./exemple_dashboard) : une carte Markdown qui affiche pour chaque train l'heure (barrée si retard ou suppression), la direction, le statut et la voie.
 
 </details>
 
 <details>
 <summary>🚨 Exemple : alerte sur tous les trains de la ligne</summary>
 
-Voir le fichier [`exemple_automatisation`](./exemple_automatisation) : une alerte qui se déclenche quand un capteur « Tous les trains (ligne) » change et signale `has_delay`, puis précise pour chaque train concerné l'heure prévue et l'heure réelle.
+Voir le fichier [`exemple_automatisation`](./exemple_automatisation) : une notification par train en retard ou supprimé, déclenchée par l'événement `sncf_trains_alert`.
 
 </details>
 
